@@ -610,6 +610,20 @@ input[type='color'] {
   gap: 8px;
   margin-top: 16px;
 }
+.openings .num-input {
+  width: 78px;
+}
+.openings__note td {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 2px 8px;
+}
+.openings__problem td {
+  color: var(--warn);
+  background: var(--warn-bg);
+  font-size: 12px;
+  padding: 2px 8px;
+}
 .modal__actions .spacer {
   flex: 1;
 }

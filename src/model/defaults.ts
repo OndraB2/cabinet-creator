@@ -22,6 +22,7 @@ export const DEFAULT_ROOM: Room = {
   depth: 3000,
   height: 2600,
   walls: { left: true, back: true, right: true, front: false },
+  openings: [],
 }
 
 export const PROJECT_VERSION = 2

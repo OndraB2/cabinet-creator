@@ -30,10 +30,14 @@ pnpm build      # statická verze do dist/
   upravují se přes „Upravit šuplíky…“ u kteréhokoli jejich dílu.
 - **Vložit mezi…** (2 rovnoběžné desky): police, příčky nebo záda přesně do mezery, i víc kusů rovnoměrně.
 - Spojené desky se přepočítávají: posuneš bok → dno, strop a police změní délku.
+- Pohled: levé tlačítko otáčí, pravé posouvá, kolečko přibližuje k místu pod kurzorem (blízko u cíle
+  pokračuje průletem dál, nikdy pod podlahu). Dvojklik na desku nebo podlahu nastaví střed otáčení.
 - Šipkami se deska posouvá a přichytává k plochám ostatních desek.
-- **Místnost…**: jednoduchá obdélníková místnost (šířka, hloubka, výška, které stěny zobrazit). Skříně se při
-  posouvání přichytí ke stěnám a podlaze, nové skříně se staví hned vedle sebe od levého zadního rohu. Stěnou
-  otočenou ke kameře je vidět skrz. Do kusovníku se nepočítá.
+- **Místnost…**: jednoduchá obdélníková místnost (šířka, hloubka, výška, které stěny zobrazit) s **okny a
+  dveřmi** (stěna, vzdálenost od rohu – u zadní/přední stěny od levé, u bočních od zadní –, šířka, výška, parapet). Skříně se při
+  posouvání přichytí ke stěnám, podlaze i okrajům oken a dveří, nové skříně se staví hned vedle sebe od levého zadního rohu. Stěnou
+  otočenou ke kameře je vidět skrz. Do kusovníku se nepočítá. **Na střed místnosti** posune vybrané skříně (stačí
+  kterýkoli jejich díl) doprostřed mezi levou a pravou stěnu jako jeden celek.
 - Seznam dílů vlevo je seskupený po skříňkách (šuplíky jako podskupina). **Oko** u dílu, šuplíku nebo skříňky ji
   skryje/zobrazí v 3D náhledu (v kusovníku zůstává). **H** skryje vybrané díly, **Shift+H** zobrazí vše.
 - Záložka **Kusovník**: rozměry pro nářez (délka po létě, odečet ABS hrany), seskupené stejné díly,

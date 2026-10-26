@@ -11,7 +11,7 @@ import {
   PerspectiveCamera,
   TransformControls,
 } from '@react-three/drei'
-import type { Panel, Project, Room } from '../model/types'
+import type { Panel, Project, Room, RoomWall } from '../model/types'
 import { bbox, fmt, materialOf, pcenter, pmax, pmin, faceAxes } from '../model/geometry'
 import { movedProject, snapDelta } from '../model/snapping'
 import { clearGaps } from '../model/measure'
@@ -30,6 +30,63 @@ function useDisplayProject(): Project {
   const project = useProjectStore((s) => s.project)
   const drag = useUiStore((s) => s.drag)
   return useMemo(() => (drag ? movedProject(project, drag.ids, drag.delta) : project), [project, drag])
+}
+
+type Controls = { target: THREE.Vector3; update(): void }
+
+/** Lowest the camera may fly to (mm above the floor). */
+const FLOOR_CLEARANCE = 100
+
+/**
+ * Navigation on top of the orbit controls:
+ * - zooming in close to the orbit point keeps flying forward instead of slowing to a crawl,
+ * - double-click sets the orbit point to the board (or floor) under the pointer.
+ */
+function NavigationHelpers() {
+  const gl = useThree((s) => s.gl)
+  const get = useThree((s) => s.get)
+
+  useEffect(() => {
+    const el = gl.domElement
+    const onWheel = (e: WheelEvent) => {
+      const { camera, controls } = get()
+      const c = controls as unknown as Controls | null
+      if (!c || !(camera instanceof THREE.PerspectiveCamera) || e.deltaY >= 0) return
+      const dist = camera.position.distanceTo(c.target)
+      if (dist > 600) return
+      // Close to the orbit point: move camera and orbit point forward together.
+      const forward = new THREE.Vector3().subVectors(c.target, camera.position).normalize()
+      let step = Math.min(400, Math.max(60, Math.abs(e.deltaY)))
+      // Never fly through the floor.
+      if (forward.y < 0) step = Math.min(step, (camera.position.y - FLOOR_CLEARANCE) / -forward.y)
+      if (step <= 1) return
+      camera.position.addScaledVector(forward, step)
+      c.target.addScaledVector(forward, step)
+      c.update()
+    }
+    const onDoubleClick = (e: MouseEvent) => {
+      const { camera, controls, scene, raycaster, size } = get()
+      const c = controls as unknown as Controls | null
+      if (!c) return
+      const rect = el.getBoundingClientRect()
+      const ndc = new THREE.Vector2(((e.clientX - rect.left) / size.width) * 2 - 1, -((e.clientY - rect.top) / size.height) * 2 + 1)
+      raycaster.setFromCamera(ndc, camera)
+      // Boards first (room surfaces are not pickable), then the floor.
+      const hit = raycaster.intersectObjects(scene.children, true).find((h) => (h.object as THREE.Mesh).isMesh)
+      const point = hit?.point ?? raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3())
+      if (!point) return
+      c.target.copy(point)
+      c.update()
+    }
+    el.addEventListener('wheel', onWheel, { passive: true })
+    el.addEventListener('dblclick', onDoubleClick)
+    return () => {
+      el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('dblclick', onDoubleClick)
+    }
+  }, [gl, get])
+
+  return null
 }
 
 function CameraRig() {
@@ -213,36 +270,125 @@ function Measures({ project }: { project: Project }) {
 }
 
 /**
- * The room: floor and walls as one-sided planes facing inwards, so from outside you look
+ * Wall placement in the room. Each wall is drawn in its own 2D frame (u along the wall seen
+ * from inside, v up) and turned so it faces into the room.
+ */
+function wallFrame(room: Room, wall: RoomWall) {
+  const { width: w, depth: d } = room
+  switch (wall) {
+    case 'back':
+      return { position: [0, 0, 0] as THREE.Vector3Tuple, rotationY: 0, length: w, toU: (a: number) => a }
+    case 'front':
+      return { position: [w, 0, d] as THREE.Vector3Tuple, rotationY: Math.PI, length: w, toU: (a: number) => w - a }
+    case 'left':
+      return { position: [0, 0, d] as THREE.Vector3Tuple, rotationY: Math.PI / 2, length: d, toU: (a: number) => d - a }
+    case 'right':
+      return { position: [w, 0, 0] as THREE.Vector3Tuple, rotationY: -Math.PI / 2, length: d, toU: (a: number) => a }
+  }
+}
+
+/**
+ * One wall with holes for its windows and doors, plus their frames, glass and door leaves.
+ * Windows and doors show even when the wall itself is switched off, and from both sides.
+ */
+function WallView({ room, wall, showWall }: { room: Room; wall: RoomWall; showWall: boolean }) {
+  const frame = wallFrame(room, wall)
+  const openings = room.openings
+    .filter((o) => o.wall === wall)
+    .map((o) => {
+      // Clip to the wall so a mistyped size cannot break the wall shape.
+      const [a0, a1] = [frame.toU(o.offset), frame.toU(o.offset + o.width)].sort((x, y) => x - y)
+      const u0 = Math.max(1, a0)
+      const u1 = Math.min(frame.length - 1, a1)
+      const v0 = Math.max(o.sill, 0)
+      const v1 = Math.min(o.sill + o.height, room.height - 1)
+      return { o, u0, u1, v0, v1 }
+    })
+    .filter((x) => x.u1 - x.u0 > 1 && x.v1 - x.v0 > 1)
+
+  const geometry = useMemo(() => {
+    const shape = new THREE.Shape()
+    shape.moveTo(0, 0)
+    shape.lineTo(frame.length, 0)
+    shape.lineTo(frame.length, room.height)
+    shape.lineTo(0, room.height)
+    shape.closePath()
+    for (const { u0, u1, v0, v1 } of openings) {
+      // A door hole reaches the floor: lift it a hair so the shape stays a proper hole.
+      const hole = new THREE.Path()
+      const b = Math.max(v0, 0.5)
+      hole.moveTo(u0, b)
+      hole.lineTo(u0, v1)
+      hole.lineTo(u1, v1)
+      hole.lineTo(u1, b)
+      hole.closePath()
+      shape.holes.push(hole)
+    }
+    return new THREE.ShapeGeometry(shape)
+    // openings are derived from room; recompute when the room changes
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [room, wall])
+
+  const FRAME = 60
+  return (
+    <group position={frame.position} rotation={[0, frame.rotationY, 0]}>
+      {showWall && (
+        <mesh geometry={geometry} raycast={() => null}>
+          <meshStandardMaterial color="#f3f1ec" roughness={1} />
+          <Edges color="#b9b4aa" />
+        </mesh>
+      )}
+      {openings.map(({ o, u0, u1, v0, v1 }) => {
+        const cu = (u0 + u1) / 2
+        const cv = (v0 + v1) / 2
+        const ow = u1 - u0
+        const oh = v1 - v0
+        return (
+          <group key={o.id}>
+            {/* Frame: a box around the opening reaching into the wall. */}
+            <mesh position={[cu, cv, -FRAME / 2]} raycast={() => null}>
+              <boxGeometry args={[ow, oh, FRAME]} />
+              <meshStandardMaterial color="#ffffff" side={THREE.BackSide} roughness={0.8} />
+              <Edges color={o.kind === 'window' ? '#6d8fb3' : '#8a6a46'} />
+            </mesh>
+            {o.kind === 'window' ? (
+              <mesh position={[cu, cv, -FRAME / 2]} raycast={() => null}>
+                <planeGeometry args={[ow - 20, oh - 20]} />
+                <meshStandardMaterial color="#a9cbe6" transparent opacity={0.45} roughness={0.1} side={THREE.DoubleSide} />
+              </mesh>
+            ) : (
+              <mesh position={[cu, cv, -FRAME + 5]} raycast={() => null}>
+                <planeGeometry args={[ow - 10, oh - 5]} />
+                <meshStandardMaterial color="#c4a27c" roughness={0.9} side={THREE.DoubleSide} />
+              </mesh>
+            )}
+          </group>
+        )
+      })}
+    </group>
+  )
+}
+
+/**
+ * The room: floor and walls as one-sided surfaces facing inwards, so from outside you look
  * straight through a wall. Never picked by clicks. Labels stay mounted (see Measures).
  */
 function RoomView({ room }: { room: Room | undefined }) {
   const on = !!room?.enabled
   const w = room?.width ?? 0
   const d = room?.depth ?? 0
-  const h = room?.height ?? 0
-  const walls: { key: string; show: boolean; position: THREE.Vector3Tuple; rotation: THREE.Vector3Tuple; size: [number, number] }[] = [
-    { key: 'left', show: !!room?.walls.left, position: [0, h / 2, d / 2], rotation: [0, Math.PI / 2, 0], size: [d, h] },
-    { key: 'right', show: !!room?.walls.right, position: [w, h / 2, d / 2], rotation: [0, -Math.PI / 2, 0], size: [d, h] },
-    { key: 'back', show: !!room?.walls.back, position: [w / 2, h / 2, 0], rotation: [0, 0, 0], size: [w, h] },
-    { key: 'front', show: !!room?.walls.front, position: [w / 2, h / 2, d], rotation: [0, Math.PI, 0], size: [w, h] },
-  ]
   return (
     <>
-      {on && (
+      {room && on && (
         <>
           <mesh position={[w / 2, -1, d / 2]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
             <planeGeometry args={[w, d]} />
             <meshStandardMaterial color="#e6dfd2" roughness={1} />
           </mesh>
-          {walls
-            .filter((x) => x.show)
-            .map((x) => (
-              <mesh key={x.key} position={x.position} rotation={x.rotation} raycast={() => null}>
-                <planeGeometry args={x.size} />
-                <meshStandardMaterial color="#f3f1ec" roughness={1} />
-                <Edges color="#b9b4aa" />
-              </mesh>
+          {(['left', 'back', 'right', 'front'] as const)
+            .filter((wall) => room.walls[wall] || room.openings.some((o) => o.wall === wall))
+            .map((wall) => (
+              <WallView key={wall} room={room} wall={wall} showWall={room.walls[wall]} />
             ))}
         </>
       )}
@@ -402,7 +548,16 @@ export function Viewport3D() {
         ) : (
           <OrthographicCamera makeDefault near={-1} far={200000} position={[0, 0, 10000]} />
         )}
-        <OrbitControls makeDefault enableRotate={view === '3d'} enableDamping={false} />
+        <OrbitControls
+          makeDefault
+          enableRotate={view === '3d'}
+          enableDamping={false}
+          zoomToCursor
+          zoomSpeed={1.5}
+          minDistance={50}
+          maxDistance={200000}
+        />
+        <NavigationHelpers />
         <CameraRig />
         <ambientLight intensity={1.6} />
         <directionalLight position={[3000, 5000, 4000]} intensity={1.6} />

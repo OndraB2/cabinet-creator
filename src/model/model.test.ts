@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Drawer, Panel, Project } from './types'
 import { DEFAULT_ROOM, emptyProject, makePanel } from './defaults'
+import { openingProblem } from './room'
 import { createCarcass, DEFAULT_CARCASS, type CarcassOptions } from './templates'
 import { joinPanels, solve, swapJoint } from './joints'
 import { insertBetween } from './insert'
 import { buildCutList, cutPart } from './cutlist'
-import { snapDelta, movedProject } from './snapping'
+import { centerInRoom, snapDelta, movedProject } from './snapping'
 import { clearGaps } from './measure'
 import { evalExpr } from './expr'
 import { copyInside, pasteInside, planAt, type ClipItem, type InsideKind } from './place'
@@ -579,6 +580,43 @@ describe('room', () => {
     expect(snapDelta(p, [side.id], vec(2875, 0, 0), 15).x).toBe(3000 - 118)
     // without a room nothing to snap to
     expect(snapDelta({ ...p, room: { ...room, enabled: false } }, [side.id], vec(-90, 0, 0), 15).x).toBe(-90)
+  })
+
+  it('centres selected cabinets between the side walls as one block', () => {
+    const p0 = { ...carcass({ shelves: 1 }), room } // 600 wide at x 0
+    const p1 = ok(createCarcass(p0, { ...DEFAULT_CARCASS, name: 'B', width: 800, shelves: 0 })) // x 600..1400
+    const d = defaultDrawer(p1, findCompartment(p1, vec(300, 100, 300))!)
+    const p2 = solve({ ...p1, drawers: [d] }).project
+    // one part of each cabinet is enough
+    const r = centerInRoom(p2, [byName(p2, 'dno').id, byName(p2, 'B – strop').id])
+    if (typeof r === 'string') throw new Error(r)
+    // block 0..1400 → (3000 − 1400) / 2 = 800 from the left wall
+    expect(byName(r, 'bok levý').pos.x).toBe(800)
+    expect(byName(r, 'B – bok pravý').pos.x + 18).toBe(2200)
+    expect(byName(r, 'bok levý').pos.z).toBe(0)
+    // drawers came along
+    const front = r.panels.find((x) => x.drawerId && x.name.endsWith('čelo'))!
+    expect(front.pos.x).toBe(800 + 1.5)
+    // only the selected cabinet moves when one is selected
+    const one = centerInRoom(p2, [byName(p2, 'B – dno').id]) as Project
+    expect(byName(one, 'B – bok levý').pos.x).toBe(1100)
+    expect(byName(one, 'bok levý').pos.x).toBe(0)
+    expect(typeof centerInRoom({ ...p2, room: undefined }, [byName(p2, 'dno').id])).toBe('string')
+  })
+
+  it('cabinets snap to the edges of windows and doors; bad openings are reported', () => {
+    const door = { id: 'o1', kind: 'door' as const, wall: 'back' as const, offset: 1000, width: 800, height: 1970, sill: 0 }
+    const win = { id: 'o2', kind: 'window' as const, wall: 'left' as const, offset: 500, width: 1200, height: 1400, sill: 900 }
+    const r = { ...room, openings: [door, win] }
+    const side = makePanel('a', 'm_dtd_white', 'x', vec(1300, 0, 100), vec(18, 700, 400))
+    const p = { ...emptyProject(), panels: [side], room: r }
+    // the right door jamb is at 1800: dragging the side towards it snaps its left face there
+    expect(snapDelta(p, [side.id], vec(495, 0, 0), 15).x).toBe(500)
+    // window on the left wall spans z 500..1700
+    expect(snapDelta(p, [side.id], vec(0, 0, 395), 15).z).toBe(400)
+    expect(openingProblem(r, door)).toBeNull()
+    expect(openingProblem(r, { ...door, offset: 2500 })).toBe('nevejde se do délky stěny')
+    expect(openingProblem(r, { ...win, sill: 1500 })).toBe('nevejde se pod strop')
   })
 
   it('in a room the next cabinet goes right next to the previous one', () => {

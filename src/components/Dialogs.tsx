@@ -1,9 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import type { Axis, Drawer, EdgeBand, Material, Room } from '../model/types'
+import type { Axis, Drawer, EdgeBand, Material, Room, RoomOpening, RoomWall } from '../model/types'
 import { RUNNER_DEFAULTS, RUNNER_LENGTHS, buildDrawer } from '../model/drawers'
 import { buildCutList } from '../model/cutlist'
 import { DEFAULT_CARCASS, type CarcassOptions } from '../model/templates'
 import { DEFAULT_ROOM } from '../model/defaults'
+import { openingProblem } from '../model/room'
 import type { InsertOptions } from '../model/insert'
 import { fmt, newId, otherAxis } from '../model/geometry'
 import { partName, uniqueNames } from '../model/names'
@@ -605,10 +606,12 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
 function RoomDialog({ onClose }: { onClose: () => void }) {
   const project = useProjectStore((s) => s.project)
   const room: Room = project.room ?? DEFAULT_ROOM
-  const set = (change: Partial<Room>) => {
+  const set = (change: Partial<Room>, refit = true) => {
     useProjectStore.getState().setRoom({ ...room, ...change })
-    useUiStore.getState().fit()
+    if (refit) useUiStore.getState().fit()
   }
+  const setOpening = (id: string, change: Partial<RoomOpening>) =>
+    set({ openings: room.openings.map((o) => (o.id === id ? { ...o, ...change } : o)) }, false)
   const wall = (key: keyof Room['walls'], label: string) => (
     <label className="check">
       <input type="checkbox" checked={room.walls[key]} onChange={(e) => set({ walls: { ...room.walls, [key]: e.target.checked } })} />
@@ -643,8 +646,103 @@ function RoomDialog({ onClose }: { onClose: () => void }) {
           {wall('right', 'pravá')}
           {wall('front', 'přední')}
         </div>
+        <h3>Okna a dveře</h3>
+        {room.openings.length === 0 && <p className="hint">Zatím žádná okna ani dveře.</p>}
+        {room.openings.length > 0 && (
+          <table className="table table--edit openings">
+            <thead>
+              <tr>
+                <th>Typ</th>
+                <th>Stěna</th>
+                <th title="Zadní a přední stěna: od levé stěny. Levá a pravá stěna: od zadní stěny.">Od rohu</th>
+                <th>Šířka</th>
+                <th>Výška</th>
+                <th title="Výška spodní hrany nad podlahou">Parapet</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {room.openings.map((o) => {
+                const problem = openingProblem(room, o)
+                return [
+                  <tr key={o.id}>
+                    <td>{o.kind === 'window' ? 'Okno' : 'Dveře'}</td>
+                    <td>
+                      <select value={o.wall} onChange={(e) => setOpening(o.id, { wall: e.target.value as RoomWall })}>
+                        <option value="back">zadní</option>
+                        <option value="left">levá</option>
+                        <option value="right">pravá</option>
+                        <option value="front">přední</option>
+                      </select>
+                    </td>
+                    <td>
+                      <NumInput value={o.offset} min={0} onCommit={(offset) => setOpening(o.id, { offset })} />
+                    </td>
+                    <td>
+                      <NumInput value={o.width} min={100} onCommit={(width) => setOpening(o.id, { width })} />
+                    </td>
+                    <td>
+                      <NumInput value={o.height} min={100} onCommit={(height) => setOpening(o.id, { height })} />
+                    </td>
+                    <td>
+                      <NumInput value={o.sill} min={0} onCommit={(sill) => setOpening(o.id, { sill })} />
+                    </td>
+                    <td>
+                      <button
+                        className="small icon"
+                        title="Odebrat"
+                        onClick={() => set({ openings: room.openings.filter((x) => x.id !== o.id) })}
+                      >
+                        ✕
+                      </button>
+                    </td>
+                  </tr>,
+                  !room.walls[o.wall] && !problem && (
+                    <tr key={`${o.id}-hidden`} className="openings__note">
+                      <td colSpan={7}>Stěna je vypnutá – {o.kind === 'window' ? 'okno' : 'dveře'} se ukazují bez stěny.</td>
+                    </tr>
+                  ),
+                  problem && (
+                    <tr key={`${o.id}-problem`} className="openings__problem">
+                      <td colSpan={7}>{`${o.kind === 'window' ? 'Okno' : 'Dveře'} se ${problem}.`}</td>
+                    </tr>
+                  ),
+                ]
+              })}
+            </tbody>
+          </table>
+        )}
+        <div className="row">
+          <button
+            className="small"
+            onClick={() =>
+              set({
+                openings: [
+                  ...room.openings,
+                  { id: newId('o'), kind: 'window', wall: 'back', offset: Math.max(0, room.width / 2 - 600), width: 1200, height: 1400, sill: 900 },
+                ],
+              })
+            }
+          >
+            + Okno
+          </button>
+          <button
+            className="small"
+            onClick={() =>
+              set({
+                openings: [
+                  ...room.openings,
+                  { id: newId('o'), kind: 'door', wall: 'left', offset: Math.max(0, room.depth - 1300), width: 800, height: 1970, sill: 0 },
+                ],
+              })
+            }
+          >
+            + Dveře
+          </button>
+        </div>
         <p className="hint">
-          Místnost je jen pro představu a přichytávání: skříně se při posouvání přichytí ke stěnám a podlaze. Do
+          Místnost je jen pro představu a přichytávání: skříně se při posouvání přichytí ke stěnám, podlaze i okrajům
+          oken a dveří. Do
           kusovníku se nepočítá. Levý zadní roh místnosti je v bodě 0 – tam začíná první skříň.
         </p>
       </div>

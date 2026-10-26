@@ -5,7 +5,7 @@ import { DEFAULT_MATERIALS, DEFAULT_ROOM, MATERIALS_ADDED_IN, PROJECT_VERSION, e
 import { joinPanels, solve, swapJoint } from '../model/joints'
 import { insertBetween, type InsertOptions } from '../model/insert'
 import { createCarcass, nextOrigin, type CarcassOptions } from '../model/templates'
-import { movedProject } from '../model/snapping'
+import { centerInRoom, movedProject } from '../model/snapping'
 import { renameCabinet } from '../model/names'
 import { duplicatePanels } from '../model/duplicate'
 import { pasteInside, type ClipItem } from '../model/place'
@@ -45,6 +45,7 @@ interface ProjectState {
   deleteDrawer(id: string): void
   updateSettings(s: Partial<Settings>): void
   setRoom(room: Room): void
+  centerInRoom(ids: string[]): Result
   rename(name: string): void
 }
 
@@ -66,7 +67,12 @@ export function normalizeProject(raw: Partial<Project>): Project {
     materials,
     bands: raw.bands ?? base.bands,
     drawers: raw.drawers ?? [],
-    room: raw.room && { ...DEFAULT_ROOM, ...raw.room, walls: { ...DEFAULT_ROOM.walls, ...raw.room.walls } },
+    room: raw.room && {
+      ...DEFAULT_ROOM,
+      ...raw.room,
+      walls: { ...DEFAULT_ROOM.walls, ...raw.room.walls },
+      openings: raw.room.openings ?? [],
+    },
     settings: { ...base.settings, ...raw.settings },
   }
 }
@@ -267,6 +273,13 @@ export const useProjectStore = create<ProjectState>()(
         deleteDrawer(id) {
           const p = get().project
           commit({ ...p, drawers: p.drawers.filter((x) => x.id !== id) })
+        },
+
+        centerInRoom(ids) {
+          const r = centerInRoom(get().project, ids)
+          if (typeof r === 'string') return r
+          set({ project: r })
+          return ok()
         },
 
         setRoom(room) {

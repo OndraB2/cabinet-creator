@@ -1,5 +1,7 @@
 import type { Axis, Panel, Project, Vec3 } from './types'
-import { AXES, cloneProject, pmax, pmin } from './geometry'
+import { AXES, bbox, cloneProject, pmax, pmin } from './geometry'
+import { cabinetOf } from './names'
+import { roomSnapFaces } from './room'
 import { solve } from './joints'
 
 /**
@@ -11,11 +13,9 @@ export function snapDelta(project: Project, movingIds: string[], raw: Vec3, thre
   const moving = project.panels.filter((p) => movingIds.includes(p.id))
   const still = project.panels.filter((p) => !movingIds.includes(p.id))
   const out: Vec3 = { x: 0, y: 0, z: 0 }
-  // Room surfaces snap too: walls, floor and ceiling.
+  // Room surfaces snap too: walls, floor, ceiling and edges of windows and doors.
   const room = project.room?.enabled ? project.room : null
-  const roomFaces: Record<Axis, number[]> = room
-    ? { x: [0, room.width], y: [0, room.height], z: [0, room.depth] }
-    : { x: [], y: [], z: [] }
+  const roomFaces: Record<Axis, number[]> = room ? roomSnapFaces(room) : { x: [], y: [], z: [] }
   for (const a of AXES) {
     if (Math.abs(raw[a]) < 1e-6) continue
     let best: number | null = null
@@ -46,4 +46,19 @@ export function movedProject(project: Project, ids: string[], delta: Vec3): Proj
     for (const a of AXES) panel.pos[a] += delta[a]
   }
   return solve(p).project
+}
+
+/**
+ * Centre the cabinets the given panels belong to between the room's left and right walls,
+ * as one block (the gaps between them stay). Depth and height are kept.
+ */
+export function centerInRoom(project: Project, ids: string[]): Project | string {
+  const room = project.room?.enabled ? project.room : null
+  if (!room) return 'Nejdřív zapni místnost (Místnost…).'
+  const whole = new Set<string>()
+  for (const id of ids) for (const p of cabinetOf(project, id)) if (!p.drawerId) whole.add(p.id)
+  const box = bbox(project.panels.filter((p) => whole.has(p.id)))
+  if (!box) return 'Vyber skříň, kterou chceš vycentrovat.'
+  const dx = room.width / 2 - (box.min.x + box.max.x) / 2
+  return movedProject(project, [...whole], { x: dx, y: 0, z: 0 })
 }

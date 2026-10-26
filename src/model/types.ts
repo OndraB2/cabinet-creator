@@ -100,12 +100,28 @@ export interface Drawer {
  * A simple rectangular room for placing cabinets in (view and snapping only, not in the cut
  * list). Interior from x = 0 (left wall), y = 0 (floor), z = 0 (back wall).
  */
+export type RoomWall = 'left' | 'back' | 'right' | 'front'
+
+/** A window or door in a room wall. */
+export interface RoomOpening {
+  id: string
+  kind: 'window' | 'door'
+  wall: RoomWall
+  /** Distance along the wall from its start: the left wall for back/front, the back wall for left/right. */
+  offset: number
+  width: number
+  height: number
+  /** Height of the bottom edge above the floor (0 for doors). */
+  sill: number
+}
+
 export interface Room {
   enabled: boolean
   width: number
   depth: number
   height: number
-  walls: { left: boolean; back: boolean; right: boolean; front: boolean }
+  walls: Record<RoomWall, boolean>
+  openings: RoomOpening[]
 }
 
 export interface Settings {

@@ -209,6 +209,17 @@ export function Toolbar() {
               Vybrat spojené
             </button>
             <button
+              disabled={!any || !project.room?.enabled}
+              onClick={() => handleResult(store.centerInRoom(selection))}
+              title={
+                project.room?.enabled
+                  ? 'Posune vybrané skříně doprostřed mezi levou a pravou stěnu místnosti'
+                  : 'Funguje se zapnutou místností (Místnost…)'
+              }
+            >
+              Na střed místnosti
+            </button>
+            <button
               disabled={!any}
               className="danger"
               onClick={() => {

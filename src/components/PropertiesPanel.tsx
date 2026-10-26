@@ -323,6 +323,10 @@ export function PropertiesPanel() {
             </li>
             <li>Šipkami posuneš desku, přichytí se k plochám ostatních desek.</li>
             <li>
+              Pohled: levé tlačítko otáčí, pravé posouvá, kolečko přibližuje k místu pod kurzorem.{' '}
+              <strong>Dvojklik</strong> nastaví střed otáčení.
+            </li>
+            <li>
               Záložka <strong>Kusovník</strong> = rozměry pro nářez.
             </li>
           </ol>
