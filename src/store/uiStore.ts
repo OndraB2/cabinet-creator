@@ -15,7 +15,7 @@ function loadHidden(): string[] {
 }
 
 export type ViewPreset = '3d' | 'front' | 'side' | 'top'
-export type Dialog = null | 'carcass' | 'insert' | 'materials' | 'drawer'
+export type Dialog = null | 'carcass' | 'insert' | 'materials' | 'drawer' | 'room'
 
 interface UiState {
   /** Selected panel ids in click order (the first one runs through when joining). */

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber'
 import {
+  Edges,
   Grid,
   Html,
   Line,
@@ -10,7 +11,7 @@ import {
   PerspectiveCamera,
   TransformControls,
 } from '@react-three/drei'
-import type { Panel, Project } from '../model/types'
+import type { Panel, Project, Room } from '../model/types'
 import { bbox, fmt, materialOf, pcenter, pmax, pmin, faceAxes } from '../model/geometry'
 import { movedProject, snapDelta } from '../model/snapping'
 import { clearGaps } from '../model/measure'
@@ -43,8 +44,13 @@ function CameraRig() {
     const controls = get().controls as unknown as { target: THREE.Vector3; update(): void } | null
     if (!controls) return
     const view = useUiStore.getState().view
-    const panels = useProjectStore.getState().project.panels
+    const { panels, room } = useProjectStore.getState().project
     const box = bbox(panels) ?? { min: { x: 0, y: 0, z: 0 }, max: { x: 600, y: 720, z: 560 } }
+    if (room?.enabled) {
+      // Frame the whole room together with anything standing outside it.
+      box.min = { x: Math.min(box.min.x, 0), y: Math.min(box.min.y, 0), z: Math.min(box.min.z, 0) }
+      box.max = { x: Math.max(box.max.x, room.width), y: Math.max(box.max.y, room.height), z: Math.max(box.max.z, room.depth) }
+    }
     const c = new THREE.Vector3(
       (box.min.x + box.max.x) / 2,
       (box.min.y + box.max.y) / 2,
@@ -206,6 +212,50 @@ function Measures({ project }: { project: Project }) {
   )
 }
 
+/**
+ * The room: floor and walls as one-sided planes facing inwards, so from outside you look
+ * straight through a wall. Never picked by clicks. Labels stay mounted (see Measures).
+ */
+function RoomView({ room }: { room: Room | undefined }) {
+  const on = !!room?.enabled
+  const w = room?.width ?? 0
+  const d = room?.depth ?? 0
+  const h = room?.height ?? 0
+  const walls: { key: string; show: boolean; position: THREE.Vector3Tuple; rotation: THREE.Vector3Tuple; size: [number, number] }[] = [
+    { key: 'left', show: !!room?.walls.left, position: [0, h / 2, d / 2], rotation: [0, Math.PI / 2, 0], size: [d, h] },
+    { key: 'right', show: !!room?.walls.right, position: [w, h / 2, d / 2], rotation: [0, -Math.PI / 2, 0], size: [d, h] },
+    { key: 'back', show: !!room?.walls.back, position: [w / 2, h / 2, 0], rotation: [0, 0, 0], size: [w, h] },
+    { key: 'front', show: !!room?.walls.front, position: [w / 2, h / 2, d], rotation: [0, Math.PI, 0], size: [w, h] },
+  ]
+  return (
+    <>
+      {on && (
+        <>
+          <mesh position={[w / 2, -1, d / 2]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
+            <planeGeometry args={[w, d]} />
+            <meshStandardMaterial color="#e6dfd2" roughness={1} />
+          </mesh>
+          {walls
+            .filter((x) => x.show)
+            .map((x) => (
+              <mesh key={x.key} position={x.position} rotation={x.rotation} raycast={() => null}>
+                <planeGeometry args={x.size} />
+                <meshStandardMaterial color="#f3f1ec" roughness={1} />
+                <Edges color="#b9b4aa" />
+              </mesh>
+            ))}
+        </>
+      )}
+      <Html position={[w / 2, 0, d]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none', display: on ? undefined : 'none' }}>
+        <div className="dim-label dim-label--room">{`místnost ${fmt(w)}`}</div>
+      </Html>
+      <Html position={[0, 0, d / 2]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none', display: on ? undefined : 'none' }}>
+        <div className="dim-label dim-label--room">{`hloubka ${fmt(d)}`}</div>
+      </Html>
+    </>
+  )
+}
+
 /** Ghost of what a click would insert. The label stays mounted (see Measures). */
 function PlacePreview() {
   const hover = useUiStore((s) => s.placeHover)
@@ -334,6 +384,9 @@ export function Viewport3D() {
       className={placing ? 'viewport-canvas viewport-canvas--placing' : 'viewport-canvas'}
       onPointerDown={(e) => {
         down.current = { x: e.clientX, y: e.clientY }
+        // Working in the 3D view: leave any text field so keyboard shortcuts apply.
+        const active = document.activeElement
+        if (active instanceof HTMLElement && active.closest('input, select, textarea')) active.blur()
       }}
     >
       <Canvas
@@ -376,6 +429,7 @@ export function Viewport3D() {
           />
         ))}
         <SelectionGizmo project={project} />
+        <RoomView room={project.room} />
         <Measures project={project} />
         <PlacePreview />
       </Canvas>

@@ -31,6 +31,9 @@ pnpm build      # statická verze do dist/
 - **Vložit mezi…** (2 rovnoběžné desky): police, příčky nebo záda přesně do mezery, i víc kusů rovnoměrně.
 - Spojené desky se přepočítávají: posuneš bok → dno, strop a police změní délku.
 - Šipkami se deska posouvá a přichytává k plochám ostatních desek.
+- **Místnost…**: jednoduchá obdélníková místnost (šířka, hloubka, výška, které stěny zobrazit). Skříně se při
+  posouvání přichytí ke stěnám a podlaze, nové skříně se staví hned vedle sebe od levého zadního rohu. Stěnou
+  otočenou ke kameře je vidět skrz. Do kusovníku se nepočítá.
 - Seznam dílů vlevo je seskupený po skříňkách (šuplíky jako podskupina). **Oko** u dílu, šuplíku nebo skříňky ji
   skryje/zobrazí v 3D náhledu (v kusovníku zůstává). **H** skryje vybrané díly, **Shift+H** zobrazí vše.
 - Záložka **Kusovník**: rozměry pro nářez (délka po létě, odečet ABS hrany), seskupené stejné díly,

@@ -4,6 +4,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { copySelection, handleResult, startPaste } from '../store/actions'
 import { jointBetween } from '../model/joints'
+import { DEFAULT_ROOM } from '../model/defaults'
 import { readProjectFile, saveProjectFile } from '../io/files'
 
 /** All panels connected to the selection through joints. */
@@ -70,6 +71,19 @@ export function Toolbar() {
           </button>
           <button disabled={!canRedo} onClick={() => useProjectStore.temporal.getState().redo()} title="Znovu (Ctrl+Y)">
             ↷
+          </button>
+          <button
+            onClick={() => {
+              // First time: create the room right away, so it shows while the dialog is open.
+              if (!project.room) {
+                store.setRoom({ ...DEFAULT_ROOM, enabled: true })
+                fit()
+              }
+              openDialog('room')
+            }}
+            aria-pressed={!!project.room?.enabled}
+          >
+            Místnost…
           </button>
           <button onClick={() => openDialog('materials')}>Materiály</button>
           <button

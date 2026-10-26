@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import type { Axis, Drawer, EdgeBand, Material } from '../model/types'
+import type { Axis, Drawer, EdgeBand, Material, Room } from '../model/types'
 import { RUNNER_DEFAULTS, RUNNER_LENGTHS, buildDrawer } from '../model/drawers'
 import { buildCutList } from '../model/cutlist'
 import { DEFAULT_CARCASS, type CarcassOptions } from '../model/templates'
+import { DEFAULT_ROOM } from '../model/defaults'
 import type { InsertOptions } from '../model/insert'
 import { fmt, newId, otherAxis } from '../model/geometry'
 import { partName, uniqueNames } from '../model/names'
@@ -601,6 +602,61 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
   )
 }
 
+function RoomDialog({ onClose }: { onClose: () => void }) {
+  const project = useProjectStore((s) => s.project)
+  const room: Room = project.room ?? DEFAULT_ROOM
+  const set = (change: Partial<Room>) => {
+    useProjectStore.getState().setRoom({ ...room, ...change })
+    useUiStore.getState().fit()
+  }
+  const wall = (key: keyof Room['walls'], label: string) => (
+    <label className="check">
+      <input type="checkbox" checked={room.walls[key]} onChange={(e) => set({ walls: { ...room.walls, [key]: e.target.checked } })} />
+      {label}
+    </label>
+  )
+  return (
+    <Modal title="Místnost" onClose={onClose}>
+      <div className="form">
+        <label className="check">
+          <input type="checkbox" checked={room.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+          Zobrazit místnost
+        </label>
+        <div className="form__row3">
+          <label className="field">
+            <span>Šířka (zleva doprava)</span>
+            <NumInput value={room.width} min={500} onCommit={(width) => set({ width })} />
+          </label>
+          <label className="field">
+            <span>Hloubka (od zadní stěny)</span>
+            <NumInput value={room.depth} min={500} onCommit={(depth) => set({ depth })} />
+          </label>
+          <label className="field">
+            <span>Výška stropu</span>
+            <NumInput value={room.height} min={500} onCommit={(height) => set({ height })} />
+          </label>
+        </div>
+        <h3>Stěny</h3>
+        <div className="row">
+          {wall('left', 'levá')}
+          {wall('back', 'zadní')}
+          {wall('right', 'pravá')}
+          {wall('front', 'přední')}
+        </div>
+        <p className="hint">
+          Místnost je jen pro představu a přichytávání: skříně se při posouvání přichytí ke stěnám a podlaze. Do
+          kusovníku se nepočítá. Levý zadní roh místnosti je v bodě 0 – tam začíná první skříň.
+        </p>
+      </div>
+      <div className="modal__actions">
+        <button className="primary" onClick={onClose}>
+          Hotovo
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
 export function Dialogs() {
   const dialog = useUiStore((s) => s.dialog)
   const draft = useUiStore((s) => s.drawerDraft)
@@ -608,6 +664,7 @@ export function Dialogs() {
   if (dialog === 'carcass') return <CarcassDialog onClose={close} />
   if (dialog === 'insert') return <InsertDialog onClose={close} />
   if (dialog === 'materials') return <MaterialsDialog onClose={close} />
+  if (dialog === 'room') return <RoomDialog onClose={close} />
   if (dialog === 'drawer' && draft) return <DrawerDialog key={draft.id} draft={draft} onClose={() => useUiStore.getState().editDrawer(null)} />
   return null
 }

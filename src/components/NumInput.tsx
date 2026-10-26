@@ -45,7 +45,8 @@ export function NumInput({ value, onCommit, disabled, min, title, suffix = 'mm' 
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') commit()
+          // Enter confirms and leaves the field, so keyboard shortcuts work again right away.
+          if (e.key === 'Enter') e.currentTarget.blur()
           if (e.key === 'Escape') setText(fmt(value))
         }}
       />

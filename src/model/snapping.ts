@@ -1,4 +1,4 @@
-import type { Panel, Project, Vec3 } from './types'
+import type { Axis, Panel, Project, Vec3 } from './types'
 import { AXES, cloneProject, pmax, pmin } from './geometry'
 import { solve } from './joints'
 
@@ -11,6 +11,11 @@ export function snapDelta(project: Project, movingIds: string[], raw: Vec3, thre
   const moving = project.panels.filter((p) => movingIds.includes(p.id))
   const still = project.panels.filter((p) => !movingIds.includes(p.id))
   const out: Vec3 = { x: 0, y: 0, z: 0 }
+  // Room surfaces snap too: walls, floor and ceiling.
+  const room = project.room?.enabled ? project.room : null
+  const roomFaces: Record<Axis, number[]> = room
+    ? { x: [0, room.width], y: [0, room.height], z: [0, room.depth] }
+    : { x: [], y: [], z: [] }
   for (const a of AXES) {
     if (Math.abs(raw[a]) < 1e-6) continue
     let best: number | null = null
@@ -21,6 +26,10 @@ export function snapDelta(project: Project, movingIds: string[], raw: Vec3, thre
             const d = sf - (mf + raw[a])
             if (Math.abs(d) <= threshold && (best === null || Math.abs(d) < Math.abs(best))) best = d
           }
+        }
+        for (const sf of roomFaces[a]) {
+          const d = sf - (mf + raw[a])
+          if (Math.abs(d) <= threshold && (best === null || Math.abs(d) < Math.abs(best))) best = d
         }
       }
     }

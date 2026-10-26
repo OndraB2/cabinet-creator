@@ -39,10 +39,14 @@ export const DEFAULT_CARCASS: CarcassOptions = {
   name: '',
 }
 
-/** Where to put a new carcass: to the right of everything already in the project. */
+/**
+ * Where to put a new carcass: to the right of everything already in the project – right next
+ * to it inside a room (a run of cabinets along the wall), with a gap otherwise.
+ */
 export function nextOrigin(project: Project): Vec3 {
-  const box = bbox(project.panels)
-  return box ? vec(box.max.x + 200, 0, box.min.z) : vec(0, 0, 0)
+  const box = bbox(project.panels.filter((p) => !p.drawerId))
+  const gap = project.room?.enabled ? 0 : 200
+  return box ? vec(box.max.x + gap, 0, box.min.z) : vec(0, 0, 0)
 }
 
 export function createCarcass(input: Project, o: CarcassOptions, origin: Vec3 = nextOrigin(input)): Project | string {

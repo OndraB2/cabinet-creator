@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { temporal } from 'zundo'
-import type { Axis, Drawer, EdgeBand, Joint, Material, Panel, Project, Settings, Vec3 } from '../model/types'
-import { DEFAULT_MATERIALS, MATERIALS_ADDED_IN, PROJECT_VERSION, emptyProject, makePanel } from '../model/defaults'
+import type { Axis, Drawer, EdgeBand, Joint, Material, Panel, Project, Room, Settings, Vec3 } from '../model/types'
+import { DEFAULT_MATERIALS, DEFAULT_ROOM, MATERIALS_ADDED_IN, PROJECT_VERSION, emptyProject, makePanel } from '../model/defaults'
 import { joinPanels, solve, swapJoint } from '../model/joints'
 import { insertBetween, type InsertOptions } from '../model/insert'
 import { createCarcass, nextOrigin, type CarcassOptions } from '../model/templates'
@@ -44,6 +44,7 @@ interface ProjectState {
   saveDrawer(d: Drawer): void
   deleteDrawer(id: string): void
   updateSettings(s: Partial<Settings>): void
+  setRoom(room: Room): void
   rename(name: string): void
 }
 
@@ -65,6 +66,7 @@ export function normalizeProject(raw: Partial<Project>): Project {
     materials,
     bands: raw.bands ?? base.bands,
     drawers: raw.drawers ?? [],
+    room: raw.room && { ...DEFAULT_ROOM, ...raw.room, walls: { ...DEFAULT_ROOM.walls, ...raw.room.walls } },
     settings: { ...base.settings, ...raw.settings },
   }
 }
@@ -265,6 +267,10 @@ export const useProjectStore = create<ProjectState>()(
         deleteDrawer(id) {
           const p = get().project
           commit({ ...p, drawers: p.drawers.filter((x) => x.id !== id) })
+        },
+
+        setRoom(room) {
+          set({ project: { ...get().project, room } })
         },
 
         updateSettings(s) {

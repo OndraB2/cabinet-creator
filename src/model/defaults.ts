@@ -1,4 +1,4 @@
-import type { Axis, EdgeBand, Material, Panel, Project, Vec3 } from './types'
+import type { Axis, EdgeBand, Material, Panel, Project, Room, Vec3 } from './types'
 import { longestFaceAxis, newId } from './geometry'
 
 export const DEFAULT_MATERIALS: Material[] = [
@@ -15,6 +15,14 @@ export const DEFAULT_BANDS: EdgeBand[] = [
   { id: 'b_abs1', name: 'ABS 1 mm', thickness: 1, color: '#d1a23c' },
   { id: 'b_abs05', name: 'ABS 0,5 mm', thickness: 0.5, color: '#4f8fd6' },
 ]
+
+export const DEFAULT_ROOM: Room = {
+  enabled: false,
+  width: 3600,
+  depth: 3000,
+  height: 2600,
+  walls: { left: true, back: true, right: true, front: false },
+}
 
 export const PROJECT_VERSION = 2
 

@@ -96,6 +96,18 @@ export interface Drawer {
   grooveInset: number
 }
 
+/**
+ * A simple rectangular room for placing cabinets in (view and snapping only, not in the cut
+ * list). Interior from x = 0 (left wall), y = 0 (floor), z = 0 (back wall).
+ */
+export interface Room {
+  enabled: boolean
+  width: number
+  depth: number
+  height: number
+  walls: { left: boolean; back: boolean; right: boolean; front: boolean }
+}
+
 export interface Settings {
   /** Subtract edge band thickness from the cut size. */
   deductBanding: boolean
@@ -112,5 +124,6 @@ export interface Project {
   materials: Material[]
   bands: EdgeBand[]
   drawers: Drawer[]
+  room?: Room
   settings: Settings
 }

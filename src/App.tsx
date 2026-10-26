@@ -121,14 +121,39 @@ function Toast() {
   )
 }
 
+/**
+ * Letter of a key press. Uses the typed character, or the physical key when the layout gives
+ * something else (e.g. a non-Latin layout) so shortcuts work on any keyboard.
+ */
+function letterOf(e: KeyboardEvent): string {
+  const key = e.key.toLowerCase()
+  if (/^[a-z]$/.test(key)) return key
+  return /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : key
+}
+
 function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement
-      if (target.closest('input, select, textarea') || useUiStore.getState().dialog) return
+      const ui = useUiStore.getState()
+      const target = e.target as HTMLElement | null
+      const typing = !!target?.closest?.('input, select, textarea')
+
+      // Escape always works: leave the field, close the dialog, stop placing, clear the selection.
+      if (e.key === 'Escape') {
+        if (typing) (target as HTMLElement).blur()
+        if (ui.dialog === 'drawer') ui.editDrawer(null)
+        else if (ui.dialog) ui.openDialog(null)
+        else if (ui.placing) ui.setPlacing(null)
+        else if (!typing) ui.setSelection([])
+        e.preventDefault()
+        return
+      }
+      // In a text field the keys belong to the field (typing, its own undo/copy/paste).
+      if (typing || ui.dialog) return
+
       const ctrl = e.ctrlKey || e.metaKey
-      const key = e.key.toLowerCase()
-      const { selection, setSelection } = useUiStore.getState()
+      const key = letterOf(e)
+      const { selection, setSelection } = ui
       const temporal = useProjectStore.temporal.getState()
       if (ctrl && key === 'z' && !e.shiftKey) temporal.undo()
       else if (ctrl && (key === 'y' || (key === 'z' && e.shiftKey))) temporal.redo()
@@ -138,18 +163,14 @@ function useShortcuts() {
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selection.length) {
         useProjectStore.getState().deletePanels(selection)
         setSelection([])
-      } else if (key === 'h' && !ctrl && selection.length) {
-        useUiStore.getState().setHidden(selection, true)
-      } else if (key === 'h' && !ctrl && e.shiftKey) {
-        useUiStore.getState().showAll()
-      } else if (e.key === 'Escape') {
-        if (useUiStore.getState().placing) useUiStore.getState().setPlacing(null)
-        else setSelection([])
-      } else return
+      } else if (key === 'h' && !ctrl && selection.length) ui.setHidden(selection, true)
+      else if (key === 'h' && !ctrl && e.shiftKey) ui.showAll()
+      else return
       e.preventDefault()
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // Capture phase: runs before anything on the page can stop the event.
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 }
 

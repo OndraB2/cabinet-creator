@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Drawer, Panel, Project } from './types'
-import { emptyProject, makePanel } from './defaults'
+import { DEFAULT_ROOM, emptyProject, makePanel } from './defaults'
 import { createCarcass, DEFAULT_CARCASS, type CarcassOptions } from './templates'
 import { joinPanels, solve, swapJoint } from './joints'
 import { insertBetween } from './insert'
@@ -563,5 +563,27 @@ describe('copying shelves into another cabinet', () => {
     expect(typeof copyInside(p0, [byName(p0, 'Skříň 1 – bok levý').id])).toBe('string')
     const clip = copyInside(p0, [byName(p0, 'Skříň 1 – police 1').id]) as ClipItem[]
     expect(typeof pasteInside(p0, vec(-500, 1000, 300), clip)).toBe('string')
+  })
+})
+
+describe('room', () => {
+  const room = { ...DEFAULT_ROOM, enabled: true, width: 3000, depth: 2500, height: 2600 }
+
+  it('cabinets snap to the room walls', () => {
+    const side = makePanel('a', 'm_dtd_white', 'x', vec(100, 0, 100), vec(18, 700, 400))
+    const p = { ...emptyProject(), panels: [side], room }
+    // dragging left by 90 lands on the left wall (x = 0), back by 95 on the back wall
+    expect(snapDelta(p, [side.id], vec(-90, 0, 0), 15).x).toBe(-100)
+    expect(snapDelta(p, [side.id], vec(0, 0, -95), 15).z).toBe(-100)
+    // right wall at 3000
+    expect(snapDelta(p, [side.id], vec(2875, 0, 0), 15).x).toBe(3000 - 118)
+    // without a room nothing to snap to
+    expect(snapDelta({ ...p, room: { ...room, enabled: false } }, [side.id], vec(-90, 0, 0), 15).x).toBe(-90)
+  })
+
+  it('in a room the next cabinet goes right next to the previous one', () => {
+    const p0 = { ...carcass({ shelves: 0 }), room }
+    const p = ok(createCarcass(p0, { ...DEFAULT_CARCASS, name: 'B', shelves: 0 }))
+    expect(byName(p, 'B – bok levý').pos.x).toBe(600)
   })
 })
