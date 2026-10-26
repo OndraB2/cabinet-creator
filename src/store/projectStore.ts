@@ -1,0 +1,263 @@
+import { create } from 'zustand'
+import { temporal } from 'zundo'
+import type { Axis, EdgeBand, Joint, Material, Panel, Project, Settings, Vec3 } from '../model/types'
+import { emptyProject, makePanel } from '../model/defaults'
+import { joinPanels, solve, swapJoint } from '../model/joints'
+import { insertBetween, type InsertOptions } from '../model/insert'
+import { createCarcass, nextOrigin, type CarcassOptions } from '../model/templates'
+import { movedProject } from '../model/snapping'
+import { AXES, clonePanel, newId, rotatePanel, vec } from '../model/geometry'
+
+const STORAGE_KEY = 'cabinet-creator:project'
+
+export type NewPanelKind = 'side' | 'horizontal' | 'back'
+
+/** Actions return an error message for the user, or the ids of newly created panels. */
+type Result = string | { ids: string[] }
+
+interface ProjectState {
+  project: Project
+  load(project: Project): void
+  newProject(): void
+  addPanel(kind: NewPanelKind): Result
+  addCarcass(opts: CarcassOptions): Result
+  insertBetween(a: string, b: string, opts: InsertOptions): Result
+  updatePanel(id: string, change: (p: Panel) => void): void
+  setDimension(id: string, field: 'pos' | 'size', axis: Axis, value: number): void
+  rotatePanel(id: string, about: Axis): void
+  movePanels(ids: string[], delta: Vec3): void
+  duplicatePanels(ids: string[]): Result
+  deletePanels(ids: string[]): void
+  join(first: string, second: string): Result
+  swap(a: string, b: string): Result
+  updateJoint(id: string, change: Partial<Joint>): void
+  deleteJoint(id: string): void
+  upsertMaterial(m: Material): void
+  deleteMaterial(id: string): Result
+  upsertBand(b: EdgeBand): void
+  deleteBand(id: string): void
+  updateSettings(s: Partial<Settings>): void
+  rename(name: string): void
+}
+
+/** Fill in fields that older saved projects may lack. */
+export function normalizeProject(raw: Partial<Project>): Project {
+  const base = emptyProject()
+  return {
+    name: raw.name ?? base.name,
+    panels: raw.panels ?? [],
+    joints: raw.joints ?? [],
+    materials: raw.materials?.length ? raw.materials : base.materials,
+    bands: raw.bands ?? base.bands,
+    settings: { ...base.settings, ...raw.settings },
+  }
+}
+
+function loadSaved(): Project {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) return normalizeProject(JSON.parse(raw))
+  } catch {
+    // Storage unavailable or corrupt – start fresh.
+  }
+  return emptyProject()
+}
+
+const ok = (ids: string[] = []): Result => ({ ids })
+
+export const useProjectStore = create<ProjectState>()(
+  temporal(
+    (set, get) => {
+      /** Solve and store a new project state. */
+      const commit = (p: Project) => set({ project: solve(p).project })
+      const mapPanels = (fn: (p: Panel) => Panel) => {
+        const p = get().project
+        commit({ ...p, panels: p.panels.map(fn) })
+      }
+
+      return {
+        project: loadSaved(),
+
+        load: (project) => commit(normalizeProject(project)),
+        newProject: () => commit(emptyProject()),
+
+        addPanel(kind) {
+          const p = get().project
+          const mat = p.materials.find((m) => m.thickness >= 10) ?? p.materials[0]
+          const t = mat.thickness
+          const origin = nextOrigin(p)
+          const panel =
+            kind === 'side'
+              ? makePanel('Bok', mat.id, 'x', origin, vec(t, 720, 560), 'y')
+              : kind === 'horizontal'
+                ? makePanel('Deska', mat.id, 'y', origin, vec(600, t, 560), 'x')
+                : makePanel('Záda', mat.id, 'z', origin, vec(600, 720, t), 'y')
+          commit({ ...p, panels: [...p.panels, panel] })
+          return ok([panel.id])
+        },
+
+        addCarcass(opts) {
+          const before = new Set(get().project.panels.map((x) => x.id))
+          const r = createCarcass(get().project, opts)
+          if (typeof r === 'string') return r
+          commit(r)
+          return ok(r.panels.filter((x) => !before.has(x.id)).map((x) => x.id))
+        },
+
+        insertBetween(a, b, opts) {
+          const r = insertBetween(get().project, a, b, opts)
+          if (typeof r === 'string') return r
+          commit(r.project)
+          return ok(r.newIds)
+        },
+
+        updatePanel(id, change) {
+          mapPanels((p) => {
+            if (p.id !== id) return p
+            const c = clonePanel(p)
+            change(c)
+            return c
+          })
+        },
+
+        setDimension(id, field, axis, value) {
+          const { joints } = get().project
+          const ends = joints.filter((j) => j.butt === id && j.axis === axis).map((j) => j.buttEnd)
+          get().updatePanel(id, (p) => {
+            if (field === 'pos') {
+              p.pos[axis] = value
+            } else if (ends.includes('max') && !ends.includes('min')) {
+              // The far end is held by a joint, so grow towards the free end.
+              p.pos[axis] = p.pos[axis] + p.size[axis] - value
+              p.size[axis] = value
+            } else {
+              p.size[axis] = value
+            }
+          })
+        },
+
+        rotatePanel(id, about) {
+          const p = get().project
+          commit({
+            ...p,
+            panels: p.panels.map((x) => (x.id === id ? rotatePanel(x, about) : x)),
+            joints: p.joints.filter((j) => j.over !== id && j.butt !== id),
+          })
+        },
+
+        movePanels(ids, delta) {
+          if (AXES.every((a) => delta[a] === 0)) return
+          set({ project: movedProject(get().project, ids, delta) })
+        },
+
+        duplicatePanels(ids) {
+          const p = get().project
+          const copies = p.panels
+            .filter((x) => ids.includes(x.id))
+            .map((x) => {
+              const c = clonePanel(x)
+              c.id = newId('p')
+              c.name = `${x.name} (kopie)`
+              c.pos[x.thicknessAxis] += x.size[x.thicknessAxis] + 50
+              return c
+            })
+          commit({ ...p, panels: [...p.panels, ...copies] })
+          return ok(copies.map((c) => c.id))
+        },
+
+        deletePanels(ids) {
+          const p = get().project
+          commit({
+            ...p,
+            panels: p.panels.filter((x) => !ids.includes(x.id)),
+            joints: p.joints.filter((j) => !ids.includes(j.over) && !ids.includes(j.butt)),
+          })
+        },
+
+        join(first, second) {
+          const r = joinPanels(get().project, first, second)
+          if (typeof r === 'string') return r
+          commit(r)
+          return ok()
+        },
+
+        swap(a, b) {
+          const r = swapJoint(get().project, a, b)
+          if (typeof r === 'string') return r
+          commit(r)
+          return ok()
+        },
+
+        updateJoint(id, change) {
+          const p = get().project
+          commit({ ...p, joints: p.joints.map((j) => (j.id === id ? { ...j, ...change } : j)) })
+        },
+
+        deleteJoint(id) {
+          const p = get().project
+          commit({ ...p, joints: p.joints.filter((j) => j.id !== id) })
+        },
+
+        upsertMaterial(m) {
+          const p = get().project
+          const exists = p.materials.some((x) => x.id === m.id)
+          commit({ ...p, materials: exists ? p.materials.map((x) => (x.id === m.id ? m : x)) : [...p.materials, m] })
+        },
+
+        deleteMaterial(id) {
+          const p = get().project
+          if (p.panels.some((x) => x.materialId === id)) return 'Materiál je použitý na některé desce.'
+          if (p.materials.length <= 1) return 'Musí zůstat aspoň jeden materiál.'
+          commit({ ...p, materials: p.materials.filter((x) => x.id !== id) })
+          return ok()
+        },
+
+        upsertBand(b) {
+          const p = get().project
+          const exists = p.bands.some((x) => x.id === b.id)
+          commit({ ...p, bands: exists ? p.bands.map((x) => (x.id === b.id ? b : x)) : [...p.bands, b] })
+        },
+
+        deleteBand(id) {
+          const p = get().project
+          commit({
+            ...p,
+            bands: p.bands.filter((x) => x.id !== id),
+            panels: p.panels.map((x) => {
+              if (!Object.values(x.edges).includes(id)) return x
+              const c = clonePanel(x)
+              for (const [face, band] of Object.entries(c.edges)) if (band === id) delete c.edges[face as keyof typeof c.edges]
+              return c
+            }),
+          })
+        },
+
+        updateSettings(s) {
+          const p = get().project
+          commit({ ...p, settings: { ...p.settings, ...s } })
+        },
+
+        rename(name) {
+          set({ project: { ...get().project, name } })
+        },
+      }
+    },
+    {
+      partialize: (s) => ({ project: s.project }),
+      equality: (a, b) => a.project === b.project,
+      limit: 200,
+    },
+  ),
+)
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+useProjectStore.subscribe((s) => {
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(s.project))
+    } catch {
+      // Storage full or blocked – the project can still be saved to a file.
+    }
+  }, 300)
+})

@@ -1,0 +1,88 @@
+import { useMemo } from 'react'
+import * as THREE from 'three'
+import { Edges } from '@react-three/drei'
+import type { ThreeEvent } from '@react-three/fiber'
+import type { Axis, EdgeBand, Face, Material, Panel } from '../model/types'
+import { AXES, faceAxes } from '../model/geometry'
+
+interface Props {
+  panel: Panel
+  material: Material
+  bands: EdgeBand[]
+  selected: boolean
+  onClick: (e: ThreeEvent<MouseEvent>) => void
+}
+
+/** Thin slab inside a banded edge face, so edge banding is visible in the model. */
+function BandStrip({ panel, face, band }: { panel: Panel; face: Face; band: EdgeBand }) {
+  const axis = face[0] as Axis
+  const sign = face[1] === '+' ? 1 : -1
+  const w = Math.max(band.thickness, 1.5)
+  const size = AXES.map((a) => (a === axis ? w : panel.size[a] + 0.4)) as [number, number, number]
+  const pos = AXES.map((a) => (a === axis ? sign * (panel.size[a] / 2 - w / 2 + 0.2) : 0)) as [number, number, number]
+  return (
+    <mesh position={pos}>
+      <boxGeometry args={size} />
+      <meshStandardMaterial color={band.color} roughness={0.6} />
+    </mesh>
+  )
+}
+
+/** Lines on both large faces running along the grain direction. */
+function useGrainLines(panel: Panel, show: boolean) {
+  return useMemo(() => {
+    if (!show) return null
+    const t = panel.thicknessAxis
+    const g = panel.grainAxis
+    const across = faceAxes(panel).find((a) => a !== g)!
+    const idx = { x: 0, y: 1, z: 2 }
+    const pts: number[] = []
+    for (const side of [-1, 1]) {
+      for (const f of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+        for (const end of [-1, 1]) {
+          const v = [0, 0, 0]
+          v[idx[t]] = side * (panel.size[t] / 2 + 0.3)
+          v[idx[across]] = (f - 0.5) * panel.size[across]
+          v[idx[g]] = end * panel.size[g] * 0.45
+          pts.push(...v)
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+    return geo
+  }, [panel, show])
+}
+
+export function PanelMesh({ panel, material, bands, selected, onClick }: Props) {
+  const center: [number, number, number] = [
+    panel.pos.x + panel.size.x / 2,
+    panel.pos.y + panel.size.y / 2,
+    panel.pos.z + panel.size.z / 2,
+  ]
+  const grain = useGrainLines(panel, material.grain)
+  const color = useMemo(() => {
+    const c = new THREE.Color(material.color)
+    return selected ? c.lerp(new THREE.Color('#4f8cff'), 0.45) : c
+  }, [material.color, selected])
+
+  return (
+    <group position={center}>
+      <mesh onClick={onClick} userData={{ panelId: panel.id }}>
+        <boxGeometry args={[panel.size.x, panel.size.y, panel.size.z]} />
+        <meshStandardMaterial color={color} roughness={0.85} polygonOffset polygonOffsetFactor={1} />
+        <Edges color={selected ? '#1f5fd6' : '#3a3a3a'} lineWidth={selected ? 2 : 1} />
+      </mesh>
+      {Object.entries(panel.edges).map(([face, bandId]) => {
+        const band = bands.find((b) => b.id === bandId)
+        if (!band || face[0] === panel.thicknessAxis) return null
+        return <BandStrip key={face} panel={panel} face={face as Face} band={band} />
+      })}
+      {grain && (
+        <lineSegments geometry={grain}>
+          <lineBasicMaterial color="#000000" transparent opacity={0.22} />
+        </lineSegments>
+      )}
+    </group>
+  )
+}

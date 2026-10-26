@@ -1,0 +1,254 @@
+import { describe, expect, it } from 'vitest'
+import type { Panel, Project } from './types'
+import { emptyProject, makePanel } from './defaults'
+import { createCarcass, DEFAULT_CARCASS, type CarcassOptions } from './templates'
+import { joinPanels, solve, swapJoint } from './joints'
+import { insertBetween } from './insert'
+import { buildCutList, cutPart } from './cutlist'
+import { snapDelta, movedProject } from './snapping'
+import { clearGaps } from './measure'
+import { evalExpr } from './expr'
+import { rotatePanel, vec } from './geometry'
+
+const carcass = (o: Partial<CarcassOptions> = {}): Project => {
+  const r = createCarcass(
+    emptyProject(),
+    { ...DEFAULT_CARCASS, back: 'none', shelves: 0, frontBandId: undefined, name: '', ...o },
+    vec(0, 0, 0),
+  )
+  if (typeof r === 'string') throw new Error(r)
+  return r
+}
+const byName = (p: Project, name: string): Panel => {
+  const panel = p.panels.find((x) => x.name.toLowerCase() === name.toLowerCase())
+  if (!panel) throw new Error(`no panel ${name}`)
+  return panel
+}
+const finished = (p: Project, name: string) => {
+  const c = cutPart(p, byName(p, name))
+  return [c.length, c.width]
+}
+const cut = (p: Project, name: string) => {
+  const c = cutPart(p, byName(p, name))
+  return [c.cutLength, c.cutWidth]
+}
+const ok = <T>(r: T | string): T => {
+  if (typeof r === 'string') throw new Error(r)
+  return r
+}
+
+describe('carcass 600×720×560, DTD 18', () => {
+  it('bottom and top between the sides', () => {
+    const p = carcass()
+    expect(finished(p, 'bok levý')).toEqual([720, 560])
+    expect(finished(p, 'bok pravý')).toEqual([720, 560])
+    expect(finished(p, 'dno')).toEqual([564, 560])
+    expect(finished(p, 'strop')).toEqual([564, 560])
+    expect(byName(p, 'dno').pos.x).toBe(18)
+    expect(byName(p, 'strop').pos.y).toBe(702)
+  })
+
+  it('deducts ABS 2 mm on the front edge', () => {
+    const p = carcass({ frontBandId: 'b_abs2' })
+    expect(cut(p, 'bok levý')).toEqual([720, 558])
+    expect(cut(p, 'dno')).toEqual([564, 558])
+    expect(finished(p, 'dno')).toEqual([564, 560])
+  })
+
+  it('banding a finished carcass shrinks the board, not the carcass', () => {
+    const p = carcass()
+    const side = byName(p, 'bok levý')
+    side.edges['z+'] = 'b_abs1'
+    side.edges['y+'] = 'b_abs2'
+    const q = solve(p).project
+    expect(byName(q, 'bok levý').size).toEqual({ x: 18, y: 720, z: 560 })
+    expect(cut(q, 'bok levý')).toEqual([718, 559])
+  })
+
+  it('sides standing on the bottom / under the top', () => {
+    const p = carcass({ bottom: 'over', top: 'over' })
+    expect(finished(p, 'bok levý')).toEqual([684, 560])
+    expect(finished(p, 'dno')).toEqual([600, 560])
+    expect(finished(p, 'strop')).toEqual([600, 560])
+  })
+
+  it('swapping every corner gives the same result as building it that way', () => {
+    let p = carcass()
+    const ids = (n: string) => byName(p, n).id
+    for (const side of ['bok levý', 'bok pravý']) {
+      for (const flat of ['dno', 'strop']) p = ok(swapJoint(p, ids(side), ids(flat)))
+    }
+    expect(finished(p, 'bok levý')).toEqual([684, 560])
+    expect(finished(p, 'bok pravý')).toEqual([684, 560])
+    expect(finished(p, 'dno')).toEqual([600, 560])
+    expect(byName(p, 'bok pravý').pos).toEqual({ x: 582, y: 18, z: 0 })
+    // and back again
+    p = ok(swapJoint(p, ids('bok levý'), ids('dno')))
+    expect(finished(p, 'dno')).toEqual([582, 560])
+    expect(byName(p, 'dno').pos.x).toBe(18)
+  })
+
+  it('moving the right side to width 800 resizes bottom, top and shelves', () => {
+    const p0 = carcass({ shelves: 2 })
+    const right = byName(p0, 'bok pravý')
+    const p = movedProject(p0, [right.id], vec(200, 0, 0))
+    expect(finished(p, 'dno')).toEqual([764, 560])
+    expect(finished(p, 'police 1')).toEqual([764, 560])
+  })
+
+  it('changing the material thickness ripples through', () => {
+    const p0 = carcass()
+    p0.materials.find((m) => m.id === 'm_dtd_white')!.thickness = 25
+    const p = solve(p0).project
+    // outer width stays 600: 600 − 2×25 (no grain → longer side first)
+    expect(finished(p, 'dno')).toEqual([560, 550])
+    expect(byName(p, 'bok pravý').pos.x).toBe(575)
+  })
+})
+
+describe('insert between', () => {
+  it('spreads shelves evenly between bottom and top', () => {
+    const p = carcass({ shelves: 2 })
+    const s1 = byName(p, 'police 1')
+    const s2 = byName(p, 'police 2')
+    // free space 18..702 = 684, minus 2×18 → 3 gaps of 216
+    expect(s1.pos.y).toBe(234)
+    expect(s2.pos.y).toBe(468)
+    expect(finished(p, 'police 1')).toEqual([564, 560])
+  })
+
+  it('shelves stop at an inset back and honour the front setback', () => {
+    const p = carcass({ back: 'inset', shelves: 1, shelfSetback: 20 })
+    const back = byName(p, 'záda')
+    expect(back.size).toEqual({ x: 564, y: 684, z: 3 })
+    expect(back.pos).toEqual({ x: 18, y: 18, z: 0 })
+    const shelf = byName(p, 'police')
+    expect(shelf.pos.z).toBe(3)
+    expect(shelf.size.z).toBe(560 - 3 - 20)
+  })
+
+  it('overlay back is 3 mm short of every outer edge and shortens the depth', () => {
+    const p = carcass({ back: 'overlay' })
+    expect(byName(p, 'záda').size).toEqual({ x: 594, y: 714, z: 3 })
+    expect(byName(p, 'záda').pos).toEqual({ x: 3, y: 3, z: 0 })
+    expect(finished(p, 'bok levý')).toEqual([720, 557])
+  })
+
+  it('overlay back follows the carcass', () => {
+    const p0 = carcass({ back: 'overlay', bottom: 'over', top: 'over' })
+    const p = movedProject(p0, [byName(p0, 'bok pravý').id], vec(200, 0, 0))
+    expect(byName(p, 'záda').size.x).toBe(794)
+    const q = movedProject(p, [byName(p, 'strop').id], vec(0, 100, 0))
+    expect(byName(q, 'záda').size.y).toBe(814)
+  })
+
+  it('back inset is configurable and cannot be swapped like a corner', () => {
+    const p = carcass({ back: 'overlay', backInset: 0 })
+    expect(byName(p, 'záda').size).toEqual({ x: 600, y: 720, z: 3 })
+    expect(typeof swapJoint(p, byName(p, 'záda').id, byName(p, 'bok levý').id)).toBe('string')
+  })
+
+  it('partition between bottom and top', () => {
+    const p0 = carcass()
+    const r = ok(
+      insertBetween(p0, byName(p0, 'dno').id, byName(p0, 'strop').id, {
+        name: 'příčka',
+        materialId: 'm_dtd_white',
+        thicknessAxis: 'x',
+        count: 1,
+        placement: 'even',
+        setbackStart: 0,
+        setbackEnd: 0,
+      }),
+    )
+    const part = byName(r.project, 'příčka')
+    expect(part.size).toEqual({ x: 18, y: 684, z: 560 })
+    expect(part.pos.x).toBe(291)
+  })
+
+  it('rejects non-parallel panels', () => {
+    const p = carcass()
+    expect(typeof insertBetween(p, byName(p, 'dno').id, byName(p, 'bok levý').id, {} as never)).toBe('string')
+  })
+})
+
+describe('joining free panels', () => {
+  it('a corner joint pulls the butt panel onto the over panel', () => {
+    const side = makePanel('bok', 'm_dtd_white', 'x', vec(0, 0, 0), vec(18, 700, 400))
+    const shelf = makePanel('deska', 'm_dtd_white', 'y', vec(40, 0, 0), vec(300, 18, 400))
+    const p = ok(joinPanels({ ...emptyProject(), panels: [side, shelf] }, side.id, shelf.id))
+    const s = byName(p, 'deska')
+    expect(s.pos.x).toBe(18)
+    expect(s.size.x).toBe(322)
+  })
+
+  it('a snapped T-joint keeps the geometry', () => {
+    const side = makePanel('bok', 'm_dtd_white', 'x', vec(0, 0, 0), vec(18, 700, 400))
+    const shelf = makePanel('deska', 'm_dtd_white', 'y', vec(18, 300, 0), vec(300, 18, 400))
+    const p = ok(joinPanels({ ...emptyProject(), panels: [side, shelf] }, side.id, shelf.id))
+    expect(byName(p, 'bok').size.y).toBe(700)
+    expect(byName(p, 'deska').pos).toEqual({ x: 18, y: 300, z: 0 })
+    expect(p.joints).toHaveLength(1)
+  })
+})
+
+describe('cut list', () => {
+  it('groups equal parts and sums area and banding', () => {
+    const p = carcass({ frontBandId: 'b_abs2' })
+    const list = buildCutList(p)
+    expect(list.groups).toHaveLength(2)
+    const sides = list.groups.find((g) => g.cutLength === 720)!
+    expect(sides.count).toBe(2)
+    expect(list.bandLength[0].metres).toBeCloseTo((2 * 720 + 2 * 564) / 1000) // front edge of a side is 720 long
+    expect(list.materialArea[0].area).toBeCloseTo((2 * 720 * 560 + 2 * 564 * 560) / 1e6)
+  })
+
+  it('length follows the grain even when it is the shorter side', () => {
+    const p = carcass({ materialId: 'm_dtd_oak' })
+    // bottom grain runs along x (564), depth 560 – fine; make a wide-but-short panel
+    const panel = makePanel('lišta', 'm_dtd_oak', 'z', vec(0, 0, 0), vec(100, 800, 18), 'x')
+    const c = cutPart({ ...p, panels: [panel] }, panel)
+    expect([c.length, c.width]).toEqual([100, 800])
+  })
+
+  it('premill allowance adds material per banded edge', () => {
+    const p = carcass({ frontBandId: 'b_abs2' })
+    p.settings.premillAllowance = 1
+    expect(cut(p, 'dno')).toEqual([564, 559])
+  })
+})
+
+describe('helpers', () => {
+  it('snaps a dragged panel onto a nearby face', () => {
+    const a = makePanel('a', 'm_dtd_white', 'x', vec(0, 0, 0), vec(18, 700, 400))
+    const b = makePanel('b', 'm_dtd_white', 'x', vec(500, 0, 0), vec(18, 700, 400))
+    const p = { ...emptyProject(), panels: [a, b] }
+    expect(snapDelta(p, [b.id], vec(-475, 0, 0), 15).x).toBe(-482)
+    expect(snapDelta(p, [b.id], vec(-300.4, 0, 0), 15).x).toBe(-300)
+  })
+
+  it('measures clear gaps between shelves', () => {
+    const p = carcass({ shelves: 1 })
+    const gaps = clearGaps(p, byName(p, 'police')).map((g) => g.value)
+    expect(gaps).toEqual([333, 333])
+  })
+
+  it('evaluates dimension expressions', () => {
+    expect(evalExpr('600-2*18')).toBe(564)
+    expect(evalExpr('(720 - 36) / 3')).toBe(228)
+    expect(evalExpr('12,5')).toBe(12.5)
+    expect(evalExpr('12+')).toBeNull()
+    expect(evalExpr('alert(1)')).toBeNull()
+  })
+
+  it('rotating a panel swaps its axes around the centre', () => {
+    const p = makePanel('a', 'm_dtd_white', 'x', vec(0, 0, 0), vec(18, 700, 400), 'y')
+    p.edges['z+'] = 'b_abs2'
+    const r = rotatePanel(p, 'z')
+    expect(r.thicknessAxis).toBe('y')
+    expect(r.size).toEqual({ x: 700, y: 18, z: 400 })
+    expect(r.pos).toEqual({ x: 9 - 350, y: 350 - 9, z: 0 })
+    expect(r.grainAxis).toBe('x')
+    expect(r.edges['z+']).toBe('b_abs2')
+  })
+})

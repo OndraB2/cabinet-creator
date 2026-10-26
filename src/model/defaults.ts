@@ -1,0 +1,48 @@
+import type { Axis, EdgeBand, Material, Panel, Project, Vec3 } from './types'
+import { longestFaceAxis, newId } from './geometry'
+
+export const DEFAULT_MATERIALS: Material[] = [
+  { id: 'm_dtd_white', name: 'DTD bílá 18 mm', thickness: 18, grain: false, color: '#ece9e2' },
+  { id: 'm_dtd_oak', name: 'DTD dub 18 mm', thickness: 18, grain: true, color: '#c9a273' },
+  { id: 'm_mdf', name: 'MDF 18 mm', thickness: 18, grain: false, color: '#b9a88e' },
+  { id: 'm_hdf', name: 'HDF 3 mm', thickness: 3, grain: false, color: '#a58f73' },
+]
+
+export const DEFAULT_BANDS: EdgeBand[] = [
+  { id: 'b_abs2', name: 'ABS 2 mm', thickness: 2, color: '#e07a2f' },
+  { id: 'b_abs1', name: 'ABS 1 mm', thickness: 1, color: '#d1a23c' },
+  { id: 'b_abs05', name: 'ABS 0,5 mm', thickness: 0.5, color: '#4f8fd6' },
+]
+
+export function emptyProject(): Project {
+  return {
+    name: 'Nový projekt',
+    panels: [],
+    joints: [],
+    materials: DEFAULT_MATERIALS.map((m) => ({ ...m })),
+    bands: DEFAULT_BANDS.map((b) => ({ ...b })),
+    settings: { deductBanding: true, premillAllowance: 0 },
+  }
+}
+
+export function makePanel(
+  name: string,
+  materialId: string,
+  thicknessAxis: Axis,
+  pos: Vec3,
+  size: Vec3,
+  grainAxis?: Axis,
+): Panel {
+  const p: Panel = {
+    id: newId('p'),
+    name,
+    materialId,
+    pos: { ...pos },
+    size: { ...size },
+    thicknessAxis,
+    grainAxis: 'x',
+    edges: {},
+  }
+  p.grainAxis = grainAxis && grainAxis !== thicknessAxis ? grainAxis : longestFaceAxis(p)
+  return p
+}

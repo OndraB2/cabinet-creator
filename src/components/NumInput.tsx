@@ -1,0 +1,55 @@
+import { useState } from 'react'
+import { evalExpr } from '../model/expr'
+import { fmt } from '../model/geometry'
+
+interface Props {
+  value: number
+  onCommit: (v: number) => void
+  disabled?: boolean
+  min?: number
+  title?: string
+  suffix?: string
+}
+
+/** Number field that accepts arithmetic ("600-2*18") and commits on Enter or blur. */
+export function NumInput({ value, onCommit, disabled, min, title, suffix = 'mm' }: Props) {
+  const [text, setText] = useState(fmt(value))
+  const [invalid, setInvalid] = useState(false)
+  const [shown, setShown] = useState(value)
+
+  // Reset the text when the value changes from outside (undo, joints, …).
+  if (shown !== value) {
+    setShown(value)
+    setText(fmt(value))
+    setInvalid(false)
+  }
+
+  const commit = () => {
+    const v = evalExpr(text)
+    if (v === null || (min !== undefined && v < min)) {
+      setInvalid(true)
+      return
+    }
+    setInvalid(false)
+    const rounded = Math.round(v * 10) / 10
+    if (rounded !== value) onCommit(rounded)
+    else setText(fmt(value))
+  }
+
+  return (
+    <span className={`num-input${invalid ? ' num-input--invalid' : ''}`} title={title}>
+      <input
+        value={text}
+        disabled={disabled}
+        inputMode="decimal"
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit()
+          if (e.key === 'Escape') setText(fmt(value))
+        }}
+      />
+      {suffix && <span className="num-input__suffix">{suffix}</span>}
+    </span>
+  )
+}
