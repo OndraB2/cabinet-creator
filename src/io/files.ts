@@ -38,7 +38,6 @@ export function cutListCsv(list: CutListSummary): string {
       'Délka nářez',
       'Šířka nářez',
       'Tloušťka',
-      'Ks',
       'Hrana D1',
       'Hrana D2',
       'Hrana Š1',
@@ -46,6 +45,7 @@ export function cutListCsv(list: CutListSummary): string {
       'Léto',
       'Hotová délka',
       'Hotová šířka',
+      'Ks',
     ],
     ...list.groups.map((g, i) => [
       i + 1,
@@ -54,7 +54,6 @@ export function cutListCsv(list: CutListSummary): string {
       g.cutLength,
       g.cutWidth,
       g.thickness,
-      g.count,
       band(g.edgesLength[0]),
       band(g.edgesLength[1]),
       band(g.edgesWidth[0]),
@@ -62,9 +61,70 @@ export function cutListCsv(list: CutListSummary): string {
       g.grain ? 'po délce' : '',
       g.length,
       g.width,
+      g.count,
     ]),
   ]
   return '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n')
+}
+
+export const DEMOS_HEADER = [
+  'kód sortimentu',
+  'název dílce',
+  'délka',
+  'šířka',
+  'množství',
+  'má léta',
+  'kód sort. hrana přední',
+  'kód sort. hrana zadní',
+  'kód sort. hrana levá',
+  'kód sort. hrana pravá',
+  'tuplovaná deska',
+  'poznámka',
+]
+
+/**
+ * Cutting order for Demos: finished sizes (they deduct the edge banding themselves), edges
+ * by supplier code – front/back on the long sides, left/right on the short ones. A material
+ * without a code is named in the note so the order can still be completed by hand.
+ */
+export function demosCsv(list: CutListSummary): string {
+  const cell = (v: string | number) => {
+    const s = typeof v === 'number' ? fmt(v) : v
+    return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+  const code = (b: { code?: string } | null) => b?.code ?? ''
+  const rows: (string | number)[][] = [
+    DEMOS_HEADER,
+    ...list.groups.map((g) => [
+      g.material.code ?? '',
+      g.names.join(', '),
+      g.length,
+      g.width,
+      g.count,
+      g.grain ? 'ano' : 'ne',
+      code(g.edgesLength[0]),
+      code(g.edgesLength[1]),
+      code(g.edgesWidth[0]),
+      code(g.edgesWidth[1]),
+      'ne',
+      g.material.code ? '' : `materiál: ${g.material.name}`,
+    ]),
+  ]
+  return rows.map((r) => r.map(cell).join(';')).join('\r\n')
+}
+
+/** Materials and bands in the list that have no supplier code yet. */
+export function missingCodes(list: CutListSummary): string[] {
+  const names = new Set<string>()
+  for (const g of list.groups) {
+    if (!g.material.code) names.add(g.material.name)
+    for (const e of [...g.edgesLength, ...g.edgesWidth]) if (e && !e.code) names.add(e.name)
+  }
+  return [...names]
+}
+
+export function exportDemosCsv(project: Project, list: CutListSummary) {
+  download(`${safeName(project.name)} – Demos.csv`, demosCsv(list), 'text/csv;charset=utf-8')
 }
 
 export function exportCutListCsv(project: Project, list: CutListSummary) {

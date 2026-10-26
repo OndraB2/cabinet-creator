@@ -14,6 +14,8 @@ export interface Material {
   /** Material has a grain / decor direction that must follow the part length. */
   grain: boolean
   color: string
+  /** Supplier's product code (e.g. Demos "kód sortimentu"), for ordering exports. */
+  code?: string
 }
 
 export interface EdgeBand {
@@ -21,6 +23,8 @@ export interface EdgeBand {
   name: string
   thickness: number
   color: string
+  /** Supplier's product code of the edge band. */
+  code?: string
 }
 
 export interface Panel {

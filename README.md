@@ -49,7 +49,9 @@ pnpm build      # statická verze do dist/
 - Seznam dílů vlevo je seskupený po skříňkách (šuplíky jako podskupina). **Oko** u dílu, šuplíku nebo skříňky ji
   skryje/zobrazí v 3D náhledu (v kusovníku zůstává). **H** skryje vybrané díly, **Shift+H** zobrazí vše.
 - Záložka **Kusovník**: rozměry pro nářez (délka po létě, odečet ABS hrany), seskupené stejné díly,
-  m² materiálu a metry hran. Export do CSV (Excel) a tisk/PDF.
+  m² materiálu a metry hran. Export do CSV (Excel), tisk/PDF a **Export Demos** – objednávka nářezu ve formátu
+  Demos (hotové rozměry včetně hran, kódy sortimentu desek a hran z okna Materiály, přední/zadní hrana = na délce,
+  má léta ano/ne, UTF-8). Materiál bez kódu se vypíše do poznámky.
 - Projekt se průběžně ukládá v prohlížeči; **Uložit/Otevřít** pracuje se souborem `.cabinet.json`.
 
 Všechny rozměry jsou v mm. Osy: X = šířka, Y = výška, Z = hloubka (+Z = předek).

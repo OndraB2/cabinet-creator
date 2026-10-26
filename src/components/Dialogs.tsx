@@ -13,10 +13,21 @@ import { useUiStore } from '../store/uiStore'
 import { handleResult } from '../store/actions'
 import { NumInput } from './NumInput'
 
-function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+function Modal({
+  title,
+  children,
+  onClose,
+  wide = false,
+}: {
+  title: string
+  children: ReactNode
+  onClose: () => void
+  /** Room for wider tables. */
+  wide?: boolean
+}) {
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-label={title}>
+      <div className={wide ? 'modal modal--wide' : 'modal'} role="dialog" aria-label={title}>
         <div className="modal__head">
           <h2>{title}</h2>
           <button className="icon" onClick={onClose} aria-label="Zavřít">
@@ -325,12 +336,13 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
   const store = useProjectStore.getState()
 
   return (
-    <Modal title="Materiály a hrany" onClose={onClose}>
+    <Modal title="Materiály a hrany" onClose={onClose} wide>
       <h3>Desky</h3>
       <table className="table table--edit">
         <thead>
           <tr>
             <th>Název</th>
+            <th title="Kód sortimentu dodavatele (např. Demos) pro export objednávky">Kód sortimentu</th>
             <th>Tloušťka</th>
             <th>Léto</th>
             <th>Barva</th>
@@ -342,6 +354,14 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
             <tr key={m.id}>
               <td>
                 <input value={m.name} onChange={(e) => store.upsertMaterial({ ...m, name: e.target.value })} />
+              </td>
+              <td>
+                <input
+                  className="code-input"
+                  value={m.code ?? ''}
+                  placeholder="—"
+                  onChange={(e) => store.upsertMaterial({ ...m, code: e.target.value || undefined })}
+                />
               </td>
               <td>
                 <NumInput
@@ -387,6 +407,7 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
         <thead>
           <tr>
             <th>Název</th>
+            <th title="Kód sortimentu dodavatele (např. Demos) pro export objednávky">Kód sortimentu</th>
             <th>Tloušťka</th>
             <th>Barva</th>
             <th />
@@ -397,6 +418,14 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
             <tr key={b.id}>
               <td>
                 <input value={b.name} onChange={(e) => store.upsertBand({ ...b, name: e.target.value })} />
+              </td>
+              <td>
+                <input
+                  className="code-input"
+                  value={b.code ?? ''}
+                  placeholder="—"
+                  onChange={(e) => store.upsertBand({ ...b, code: e.target.value || undefined })}
+                />
               </td>
               <td>
                 <NumInput value={b.thickness} min={0} onCommit={(thickness) => store.upsertBand({ ...b, thickness })} />
@@ -724,7 +753,7 @@ function RoomDialog({ onClose }: { onClose: () => void }) {
     </label>
   )
   return (
-    <Modal title="Místnost" onClose={onClose}>
+    <Modal title="Místnost" onClose={onClose} wide>
       <div className="form">
         <label className="check">
           <input type="checkbox" checked={room.enabled} onChange={(e) => set({ enabled: e.target.checked })} />

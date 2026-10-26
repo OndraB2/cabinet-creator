@@ -735,3 +735,25 @@ describe('inset doors make room', () => {
     expect(none.panels.find((x) => x.id === added.id)!.size.z).toBe(560)
   })
 })
+
+describe('Demos export', () => {
+  it('finished sizes, codes, long edges as front/back, ano/ne', async () => {
+    const { demosCsv, DEMOS_HEADER, missingCodes } = await import('../io/files')
+    const p0 = carcass({ materialId: 'm_dtd_oak', frontBandId: 'b_abs2', back: 'overlay' })
+    const p = {
+      ...p0,
+      materials: p0.materials.map((m) => (m.id === 'm_dtd_oak' ? { ...m, code: 'DTD-OAK-18' } : m)),
+      bands: p0.bands.map((b) => (b.id === 'b_abs2' ? { ...b, code: 'ABS-2-OAK' } : b)),
+    }
+    const lines = demosCsv(buildCutList(p)).split('\r\n')
+    expect(lines[0]).toBe(DEMOS_HEADER.join(';'))
+    expect(lines[0]).toBe(
+      'kód sortimentu;název dílce;délka;šířka;množství;má léta;kód sort. hrana přední;kód sort. hrana zadní;kód sort. hrana levá;kód sort. hrana pravá;tuplovaná deska;poznámka',
+    )
+    // sides: grain along the height → 720 long, finished 557 (not the 555 cut size), front edge banded
+    expect(lines).toContain('DTD-OAK-18;Bok levý, Bok pravý;720;557;2;ano;ABS-2-OAK;;;;ne;')
+    // HDF back has no code yet: named in the note
+    expect(lines.find((l) => l.includes('Záda'))).toBe(';Záda;714;594;1;ne;;;;;ne;materiál: HDF 3 mm')
+    expect(missingCodes(buildCutList(p))).toEqual(['HDF 3 mm'])
+  })
+})

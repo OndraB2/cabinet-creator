@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { EdgeBand } from '../model/types'
 import { buildCutList } from '../model/cutlist'
 import { fmt } from '../model/geometry'
-import { exportCutListCsv } from '../io/files'
+import { exportCutListCsv, exportDemosCsv, missingCodes } from '../io/files'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { NumInput } from './NumInput'
@@ -53,6 +53,20 @@ export function CutListView() {
           <button onClick={() => exportCutListCsv(project, list)} disabled={!list.groups.length}>
             Stáhnout CSV
           </button>
+          <button
+            onClick={() => {
+              const missing = missingCodes(list)
+              if (missing.length)
+                useUiStore
+                  .getState()
+                  .notify(`Bez kódu sortimentu: ${missing.join(', ')} – doplň v Materiály (export proběhl).`, 'info')
+              exportDemosCsv(project, list)
+            }}
+            disabled={!list.groups.length}
+            title="Objednávka nářezu pro Demos: hotové rozměry, kódy sortimentu desek a hran"
+          >
+            Export Demos
+          </button>
           <button className="primary" onClick={() => window.print()} disabled={!list.groups.length}>
             Tisk / PDF
           </button>
@@ -75,15 +89,15 @@ export function CutListView() {
                 <th rowSpan={2} className="num">
                   Tl.
                 </th>
-                <th rowSpan={2} className="num">
-                  Ks
-                </th>
                 <th colSpan={4} className="group">
                   Hrany (mm)
                 </th>
                 <th rowSpan={2}>Léto</th>
                 <th colSpan={2} className="group">
                   Hotový díl
+                </th>
+                <th rowSpan={2} className="num">
+                  Ks
                 </th>
               </tr>
               <tr>
@@ -113,7 +127,6 @@ export function CutListView() {
                   <td className="num strong">{fmt(g.cutLength)}</td>
                   <td className="num strong">{fmt(g.cutWidth)}</td>
                   <td className="num">{fmt(g.thickness)}</td>
-                  <td className="num strong">{g.count}</td>
                   <BandCell band={g.edgesLength[0]} />
                   <BandCell band={g.edgesLength[1]} />
                   <BandCell band={g.edgesWidth[0]} />
@@ -121,6 +134,7 @@ export function CutListView() {
                   <td>{g.grain ? '↔ po délce' : ''}</td>
                   <td className="num muted">{fmt(g.length)}</td>
                   <td className="num muted">{fmt(g.width)}</td>
+                  <td className="num strong">{g.count}</td>
                 </tr>
               ))}
             </tbody>
