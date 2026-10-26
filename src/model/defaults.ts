@@ -31,6 +31,7 @@ export function emptyProject(): Project {
     joints: [],
     materials: DEFAULT_MATERIALS.map((m) => ({ ...m })),
     bands: DEFAULT_BANDS.map((b) => ({ ...b })),
+    drawers: [],
     settings: { deductBanding: true, premillAllowance: 0 },
   }
 }

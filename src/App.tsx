@@ -42,11 +42,30 @@ function PlaceBar() {
   const setPlacing = useUiStore((s) => s.setPlacing)
   const bands = useProjectStore((s) => s.project.bands)
   if (!placing) return null
+  if (placing === 'drawer') {
+    return (
+      <div className="place-bar">
+        <span title="Šuplíky vyplní přihrádku; počet, výsuvy, čela a dno nastavíš v dialogu.">
+          <strong>+ Šuplíky:</strong> klikni do přihrádky
+        </span>
+        <button onClick={() => setPlacing(null)}>Zrušit (Esc)</button>
+      </div>
+    )
+  }
   return (
     <div className="place-bar">
-      <span title="Rozměr se vezme z přihrádky, díl se vloží doprostřed volného místa.">
+      <span title="Rozměr se vezme z přihrádky, díly se rozmístí rovnoměrně ve volném místě.">
         <strong>{placing === 'shelf' ? '+ Police' : '+ Příčka'}:</strong> klikni do přihrádky
       </span>
+      <label>
+        Počet
+        <NumInput
+          value={prefs.count}
+          min={1}
+          suffix="ks"
+          onCommit={(count) => setPrefs({ count: Math.max(1, Math.floor(count)) })}
+        />
+      </label>
       <label>
         Zkrátit vpředu o
         <NumInput value={prefs.setback} min={0} onCommit={(setback) => setPrefs({ setback })} />
@@ -105,6 +124,10 @@ function useShortcuts() {
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selection.length) {
         useProjectStore.getState().deletePanels(selection)
         setSelection([])
+      } else if (key === 'h' && !ctrl && selection.length) {
+        useUiStore.getState().setHidden(selection, true)
+      } else if (key === 'h' && !ctrl && e.shiftKey) {
+        useUiStore.getState().showAll()
       } else if (e.key === 'Escape') {
         if (useUiStore.getState().placing) useUiStore.getState().setPlacing(null)
         else setSelection([])

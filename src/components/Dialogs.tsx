@@ -1,8 +1,11 @@
-import { useState, type ReactNode } from 'react'
-import type { Axis, EdgeBand, Material } from '../model/types'
+import { useMemo, useState, type ReactNode } from 'react'
+import type { Axis, Drawer, EdgeBand, Material } from '../model/types'
+import { RUNNER_DEFAULTS, RUNNER_LENGTHS, buildDrawer } from '../model/drawers'
+import { buildCutList } from '../model/cutlist'
 import { DEFAULT_CARCASS, type CarcassOptions } from '../model/templates'
 import type { InsertOptions } from '../model/insert'
-import { newId, otherAxis } from '../model/geometry'
+import { fmt, newId, otherAxis } from '../model/geometry'
+import { partName, uniqueNames } from '../model/names'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { handleResult } from '../store/actions'
@@ -192,7 +195,8 @@ function InsertDialog({ onClose }: { onClose: () => void }) {
     setbackEnd: 0,
     frontBandId: a?.edges['z+'],
   })
-  const [name, setName] = useState(kinds[0].name)
+  const defaultName = (k: (typeof KINDS)[number]) => (a ? partName(project, a.id, k.name.toLowerCase()) : k.name)
+  const [name, setName] = useState(() => defaultName(kinds[0]))
   const set = (change: Partial<typeof o>) => setO({ ...o, ...change })
 
   if (!a || !b || a.thicknessAxis !== b.thicknessAxis) {
@@ -209,7 +213,13 @@ function InsertDialog({ onClose }: { onClose: () => void }) {
   const R = otherAxis(ax!, kind.axis)
   const [startName, endName] = END_NAMES[R]
   const submit = () => {
-    const r = useProjectStore.getState().insertBetween(a.id, b.id, { ...o, name, thicknessAxis: kind.axis })
+    // "Police", "Police 2", … continuing after the shelves the project already has.
+    const names = uniqueNames(
+      project.panels.map((p) => p.name),
+      name,
+      o.count,
+    )
+    const r = useProjectStore.getState().insertBetween(a.id, b.id, { ...o, name, names, thicknessAxis: kind.axis })
     if (handleResult(r)) onClose()
   }
 
@@ -223,7 +233,7 @@ function InsertDialog({ onClose }: { onClose: () => void }) {
               aria-pressed={k === kind}
               onClick={() => {
                 setKind(k)
-                setName(k.name)
+                setName(defaultName(k))
                 if (k.axis === 'z') set({ placement: 'start', frontBandId: undefined })
               }}
             >
@@ -385,11 +395,219 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
+function parseHeights(text: string): number[] | null {
+  const parts = text.split(/[;\s]+|,\s+/).map((x) => x.trim()).filter(Boolean)
+  const nums = parts.map((x) => Number(x.replace(',', '.')))
+  return nums.every((n) => Number.isFinite(n) && n > 0) ? nums : null
+}
+
+function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }) {
+  const project = useProjectStore((s) => s.project)
+  const exists = project.drawers.some((d) => d.id === draft.id)
+  const [d, setD] = useState<Drawer>(draft)
+  const [heightsText, setHeightsText] = useState(draft.frontHeights.join('; '))
+  const set = (change: Partial<Drawer>) => setD({ ...d, ...change })
+
+  const build = useMemo(() => buildDrawer({ ...project, panels: project.panels.filter((p) => p.drawerId !== d.id) }, d), [project, d])
+  const groups = useMemo(() => (build ? buildCutList({ ...project, panels: build.panels }).groups : []), [project, build])
+  const available = RUNNER_LENGTHS[d.runner]
+
+  const submit = () => {
+    useProjectStore.getState().saveDrawer(d)
+    // Remember the choices (not the compartment or name) for the next drawers.
+    const prefs: Partial<Drawer> = { ...d }
+    for (const k of ['id', 'name', 'left', 'right', 'below', 'above'] as const) delete prefs[k]
+    useUiStore.getState().setDrawerPrefs(prefs)
+    onClose()
+  }
+
+  return (
+    <Modal title={exists ? `Upravit – ${d.name}` : 'Nové šuplíky'} onClose={onClose}>
+      <div className="form">
+        <div className="form__row2">
+          <label className="field">
+            <span>Název</span>
+            <input value={d.name} onChange={(e) => set({ name: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>Počet šuplíků</span>
+            <NumInput value={d.count} min={1} suffix="ks" onCommit={(count) => set({ count: Math.floor(count) })} />
+          </label>
+        </div>
+        <label className="field">
+          <span>Výšky čel odshora (nepovinné, např. 150; 200 – ostatní se rozdělí rovnoměrně)</span>
+          <input
+            value={heightsText}
+            placeholder="rovnoměrně"
+            onChange={(e) => {
+              setHeightsText(e.target.value)
+              const h = parseHeights(e.target.value)
+              if (h) set({ frontHeights: h })
+            }}
+          />
+        </label>
+
+        <h3>Výsuvy</h3>
+        <div className="form__row3">
+          <label className="field">
+            <span>Typ</span>
+            <select
+              value={d.runner}
+              onChange={(e) => {
+                const runner = e.target.value as Drawer['runner']
+                set({ runner, ...RUNNER_DEFAULTS[runner], runnerLength: null })
+              }}
+            >
+              <option value="ball">kuličkové boční</option>
+              <option value="under">spodní skryté</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>Vůle na stranu</span>
+            <NumInput value={d.sideClearance} min={0} onCommit={(sideClearance) => set({ sideClearance })} />
+          </label>
+          <label className="field">
+            <span>Délka výsuvu</span>
+            <select
+              value={d.runnerLength ?? ''}
+              onChange={(e) => set({ runnerLength: e.target.value ? Number(e.target.value) : null })}
+            >
+              <option value="">nejdelší, co se vejde{build ? ` (${build.length})` : ''}</option>
+              {available.map((l) => (
+                <option key={l} value={l}>
+                  {l} mm
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <h3>Čela</h3>
+        <div className="form__row3">
+          <label className="field">
+            <span>Usazení</span>
+            <select value={d.front} onChange={(e) => set({ front: e.target.value as Drawer['front'] })}>
+              <option value="overlay">na dveře (přes korpus)</option>
+              <option value="inset">vložené mezi boky</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>Spára</span>
+            <NumInput value={d.gap} min={0} onCommit={(gap) => set({ gap })} />
+          </label>
+          <label className="field">
+            <span>Hrana čel (dokola)</span>
+            <BandSelect value={d.frontBandId} onChange={(frontBandId) => set({ frontBandId })} bands={project.bands} />
+          </label>
+        </div>
+        <label className="field">
+          <span>Materiál čel</span>
+          <MaterialSelect value={d.frontMaterialId} onChange={(frontMaterialId) => set({ frontMaterialId })} materials={project.materials} />
+        </label>
+
+        <h3>Korpus šuplíku</h3>
+        <div className="form__row3">
+          <label className="field">
+            <span>Materiál bočnic a stěn</span>
+            <MaterialSelect value={d.boxMaterialId} onChange={(boxMaterialId) => set({ boxMaterialId })} materials={project.materials} />
+          </label>
+          <label className="field">
+            <span>Nižší než čelo o</span>
+            <NumInput value={d.heightReduction} min={0} onCommit={(heightReduction) => set({ heightReduction })} />
+          </label>
+          <label className="field">
+            <span>Hrana horních hran</span>
+            <BandSelect value={d.boxBandId} onChange={(boxBandId) => set({ boxBandId })} bands={project.bands} />
+          </label>
+        </div>
+        <div className="form__row3">
+          <label className="field">
+            <span>Dno</span>
+            <select value={d.bottom} onChange={(e) => set({ bottom: e.target.value as Drawer['bottom'] })}>
+              <option value="under">přibité zespodu</option>
+              <option value="groove">v drážce</option>
+              <option value="inside">deska mezi stěnami</option>
+            </select>
+          </label>
+          <label className="field">
+            <span>Materiál dna</span>
+            <MaterialSelect value={d.bottomMaterialId} onChange={(bottomMaterialId) => set({ bottomMaterialId })} materials={project.materials} />
+          </label>
+          {d.bottom === 'groove' && (
+            <label className="field">
+              <span>Zasunutí do drážky</span>
+              <NumInput value={d.grooveInset} min={0} onCommit={(grooveInset) => set({ grooveInset })} />
+            </label>
+          )}
+        </div>
+
+        <h3>Díly</h3>
+        {!build ? (
+          <p className="warning">Přihrádka už neexistuje.</p>
+        ) : (
+          <table className="table table--compact drawer-parts">
+            <thead>
+              <tr>
+                <th>Díl</th>
+                <th>Materiál</th>
+                <th className="num">Ks</th>
+                <th className="num">Hotový</th>
+                <th className="num">Nářez</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map((g, i) => (
+                <tr key={i}>
+                  <td>{[...new Set(g.names.map((n) => n.slice(n.lastIndexOf(' – ') + 3)))].join(', ')}</td>
+                  <td>{g.material.name}</td>
+                  <td className="num">{g.count}</td>
+                  <td className="num">
+                    {fmt(g.length)} × {fmt(g.width)}
+                  </td>
+                  <td className="num strong">
+                    {fmt(g.cutLength)} × {fmt(g.cutWidth)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {build?.warnings.map((w) => (
+          <p key={w} className="warning">
+            {w}
+          </p>
+        ))}
+      </div>
+      <div className="modal__actions">
+        {exists && (
+          <button
+            className="danger"
+            onClick={() => {
+              useProjectStore.getState().deleteDrawer(d.id)
+              useUiStore.getState().setSelection([])
+              onClose()
+            }}
+          >
+            Smazat šuplíky
+          </button>
+        )}
+        <span className="spacer" />
+        <button onClick={onClose}>Zrušit</button>
+        <button className="primary" onClick={submit} disabled={!build}>
+          {exists ? 'Uložit' : 'Vytvořit šuplíky'}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
 export function Dialogs() {
   const dialog = useUiStore((s) => s.dialog)
+  const draft = useUiStore((s) => s.drawerDraft)
   const close = () => useUiStore.getState().openDialog(null)
   if (dialog === 'carcass') return <CarcassDialog onClose={close} />
   if (dialog === 'insert') return <InsertDialog onClose={close} />
   if (dialog === 'materials') return <MaterialsDialog onClose={close} />
+  if (dialog === 'drawer' && draft) return <DrawerDialog key={draft.id} draft={draft} onClose={() => useUiStore.getState().editDrawer(null)} />
   return null
 }

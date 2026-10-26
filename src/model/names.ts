@@ -1,0 +1,72 @@
+import type { Panel, Project } from './types'
+
+export const NAME_SEPARATOR = ' – '
+
+/** All panels joined to `id`, directly or through other panels – one cabinet. */
+export function cabinetOf(project: Project, id: string): Panel[] {
+  const seen = new Set([id])
+  const stack = [id]
+  while (stack.length) {
+    const cur = stack.pop()!
+    for (const j of project.joints) {
+      const other = j.over === cur ? j.butt : j.butt === cur ? j.over : null
+      if (other && !seen.has(other)) {
+        seen.add(other)
+        stack.push(other)
+      }
+    }
+  }
+  return project.panels.filter((p) => seen.has(p.id) || (p.drawerId && project.drawers.some((d) => d.id === p.drawerId && seen.has(d.left))))
+}
+
+const prefixOf = (name: string) => (name.includes(NAME_SEPARATOR) ? name.slice(0, name.indexOf(NAME_SEPARATOR)) : '')
+
+/** The cabinet's name prefix ("Skříňka" from "Skříňka – bok levý"): the most common one among its panels. */
+export function cabinetPrefix(project: Project, panelId: string): string {
+  const counts = new Map<string, number>()
+  for (const p of cabinetOf(project, panelId)) {
+    const prefix = prefixOf(p.name)
+    if (prefix) counts.set(prefix, (counts.get(prefix) ?? 0) + 1)
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
+}
+
+/** "Skříňka – police" for a cabinet with a prefix, "Police" without one. */
+export function partName(project: Project, panelId: string, part: string): string {
+  const prefix = cabinetPrefix(project, panelId)
+  return prefix ? `${prefix}${NAME_SEPARATOR}${part}` : part[0].toUpperCase() + part.slice(1)
+}
+
+export function uniqueName(names: Iterable<string>, base: string, numbered = (i: number) => `${base} ${i}`): string {
+  const taken = new Set(names)
+  if (!taken.has(base)) return base
+  for (let i = 2; ; i++) if (!taken.has(numbered(i))) return numbered(i)
+}
+
+/** `count` names not used yet: "Police", "Police 2", "Police 3", … continuing past taken ones. */
+export function uniqueNames(names: Iterable<string>, base: string, count: number): string[] {
+  const taken = new Set(names)
+  const out: string[] = []
+  for (let i = 0; i < count; i++) {
+    const name = uniqueName(taken, base)
+    taken.add(name)
+    out.push(name)
+  }
+  return out
+}
+
+/** Rename a whole cabinet: every panel joined to `panelId` and its drawers get the new prefix. */
+export function renameCabinet(project: Project, panelId: string, prefix: string): Project {
+  const ids = new Set(cabinetOf(project, panelId).map((p) => p.id))
+  const rename = (name: string) => {
+    const rest = name.includes(NAME_SEPARATOR) ? name.slice(name.indexOf(NAME_SEPARATOR) + NAME_SEPARATOR.length) : name
+    const part = rest[0]?.toLowerCase() + rest.slice(1)
+    return prefix ? `${prefix}${NAME_SEPARATOR}${part}` : rest[0]?.toUpperCase() + rest.slice(1)
+  }
+  const drawerIds = new Set(project.drawers.filter((d) => ids.has(d.left)).map((d) => d.id))
+  return {
+    ...project,
+    panels: project.panels.map((p) => (ids.has(p.id) && !p.drawerId ? { ...p, name: rename(p.name) } : p)),
+    drawers: project.drawers.map((d) => (drawerIds.has(d.id) ? { ...d, name: rename(d.name) } : d)),
+  }
+}

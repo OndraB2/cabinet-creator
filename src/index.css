@@ -290,6 +290,106 @@ input[type='color'] {
   background: var(--accent-soft);
   border-color: #b9cdf5;
 }
+.parts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.parts-head button {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+}
+.part-row {
+  display: flex;
+  align-items: center;
+}
+.part-row .part {
+  flex: 1;
+  min-width: 0;
+}
+.part-row--hidden .part {
+  opacity: 0.45;
+}
+.eye {
+  flex: none;
+  border: none;
+  background: transparent;
+  padding: 3px 4px;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+.eye:hover:not(:disabled) {
+  background: var(--bg);
+  color: var(--text);
+}
+.eye--mixed {
+  opacity: 0.5;
+}
+.eye--hidden,
+.eye[aria-pressed='true'] {
+  color: #b0b5be;
+  background: transparent;
+  border: none;
+}
+.group-row {
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+.group-row--1 {
+  margin-top: 2px;
+  padding-left: 16px;
+}
+.group-row__caret {
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  color: var(--muted);
+  width: 22px;
+}
+.group-row__label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  padding: 4px 6px;
+  font-weight: 600;
+}
+.group-row--1 .group-row__label {
+  font-weight: 500;
+}
+.group-row__label--selected {
+  background: var(--accent-soft);
+  border-color: #b9cdf5;
+}
+.group-row__name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-row__detail {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+/* Cabinet: size on its own line under the name. */
+.group-row--0 .group-row__label {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+.group-row--0 .group-row__name {
+  width: 100%;
+}
 .part__swatch {
   width: 10px;
   height: 10px;
@@ -467,7 +567,7 @@ input[type='color'] {
   border-radius: 10px;
   box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);
   padding: 18px 20px;
-  width: min(560px, 100%);
+  width: min(620px, 100%);
   max-height: calc(100vh - 32px);
   overflow-y: auto;
 }
@@ -489,6 +589,16 @@ input[type='color'] {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
+}
+.modal__actions .spacer {
+  flex: 1;
+}
+.drawer-parts td,
+.drawer-parts th {
+  font-size: 12px;
+}
+.form h3 {
+  margin: 14px 0 6px;
 }
 .form__row2,
 .form__row3 {

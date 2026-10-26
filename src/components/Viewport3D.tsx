@@ -15,6 +15,7 @@ import { bbox, fmt, materialOf, pcenter, pmax, pmin, faceAxes } from '../model/g
 import { movedProject, snapDelta } from '../model/snapping'
 import { clearGaps } from '../model/measure'
 import { planAt } from '../model/place'
+import { buildDrawer, defaultDrawer, findCompartment } from '../model/drawers'
 import { insertBetween } from '../model/insert'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
@@ -84,7 +85,7 @@ function SelectionGizmo({ project }: { project: Project }) {
   const camera = useThree((s) => s.camera)
   const height = useThree((s) => s.size.height)
 
-  const selected = project.panels.filter((p) => selection.includes(p.id))
+  const selected = project.panels.filter((p) => selection.includes(p.id) && !p.drawerId)
   const box = bbox(selected)
 
   useEffect(() => {
@@ -114,7 +115,7 @@ function SelectionGizmo({ project }: { project: Project }) {
           onObjectChange={() => {
             if (!start.current) return
             const raw = pivot.position.clone().sub(start.current)
-            const ids = useUiStore.getState().selection
+            const ids = selected.map((p) => p.id)
             const d = snapDelta(useProjectStore.getState().project, ids, raw, snapThreshold())
             pivot.position.set(start.current.x + d.x, start.current.y + d.y, start.current.z + d.z)
             useUiStore.getState().setDrag({ ids, delta: d })
@@ -205,29 +206,31 @@ function Measures({ project }: { project: Project }) {
   )
 }
 
-/** Ghost of the shelf/partition a click would insert. The label stays mounted (see Measures). */
+/** Ghost of what a click would insert. The label stays mounted (see Measures). */
 function PlacePreview() {
   const hover = useUiStore((s) => s.placeHover)
-  const panel = hover?.preview[0]
-  const center: THREE.Vector3Tuple = panel
-    ? [pcenter(panel, 'x'), pcenter(panel, 'y'), pcenter(panel, 'z')]
+  const box = hover ? bbox(hover.preview) : null
+  const center: THREE.Vector3Tuple = box
+    ? [(box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.max.z]
     : [0, 0, 0]
-  const [u, v] = panel ? faceAxes(panel) : (['x', 'z'] as const)
   return (
     <>
-      {panel && (
-        <mesh position={center} raycast={() => null}>
-          <boxGeometry args={[panel.size.x, panel.size.y, panel.size.z]} />
-          <meshBasicMaterial color="#2f9e44" transparent opacity={0.45} depthWrite={false} />
+      {hover?.preview.map((p) => (
+        <mesh key={p.id} position={[pcenter(p, 'x'), pcenter(p, 'y'), pcenter(p, 'z')]} raycast={() => null}>
+          <boxGeometry args={[p.size.x, p.size.y, p.size.z]} />
+          <meshBasicMaterial color="#2f9e44" transparent opacity={0.4} depthWrite={false} />
         </mesh>
-      )}
-      <Html position={center} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none', display: panel ? undefined : 'none' }}>
-        <div className="dim-label dim-label--place">
-          {panel ? `${hover!.plan.options.name}: ${fmt(panel.size[u])} × ${fmt(panel.size[v])}` : ''}
-        </div>
+      ))}
+      <Html position={center} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none', display: hover ? undefined : 'none' }}>
+        <div className="dim-label dim-label--place">{hover?.label}</div>
       </Html>
     </>
   )
+}
+
+const sizeLabel = (p: Panel) => {
+  const [u, v] = faceAxes(p)
+  return `${fmt(p.size[u])} × ${fmt(p.size[v])}`
 }
 
 /** Work out what would be inserted where the pointer is. */
@@ -238,8 +241,25 @@ function hoverPlace(e: ThreeEvent<PointerEvent>) {
   // Step just off the hovered face so the point lies in the space in front of it.
   const point = e.point.clone()
   if (e.face) point.addScaledVector(e.face.normal, 0.5)
+  const at = { x: point.x, y: point.y, z: point.z }
   const project = useProjectStore.getState().project
-  const plan = planAt(project, { x: point.x, y: point.y, z: point.z }, ui.placing, ui.placePrefs)
+
+  if (ui.placing === 'drawer') {
+    const refs = findCompartment(project, at)
+    const taken = refs && project.drawers.some((d) => d.left === refs.left && d.below === refs.below && d.above === refs.above)
+    const drawer = refs && !taken ? defaultDrawer(project, refs, ui.drawerPrefs) : null
+    const build = drawer && buildDrawer(project, drawer)
+    if (!drawer || !build) {
+      ui.setPlaceHover(null)
+      return
+    }
+    const fronts = build.panels.filter((p) => p.id.endsWith('_front'))
+    const label = `${drawer.count}× šuplík, čelo ${fronts[0] ? sizeLabel(fronts[0]) : '?'}`
+    ui.setPlaceHover({ key: JSON.stringify([refs, build.panels.map((p) => [p.pos, p.size])]), preview: build.panels, label, drawer })
+    return
+  }
+
+  const plan = planAt(project, at, ui.placing, ui.placePrefs)
   const result = plan && insertBetween(project, plan.a, plan.b, plan.options)
   if (!plan || !result || typeof result === 'string') {
     ui.setPlaceHover(null)
@@ -247,13 +267,24 @@ function hoverPlace(e: ThreeEvent<PointerEvent>) {
   }
   const preview = result.project.panels.filter((p) => result.newIds.includes(p.id))
   const key = JSON.stringify([plan.a, plan.b, preview.map((p) => [p.pos, p.size])])
-  ui.setPlaceHover({ plan, preview, key })
+  const label =
+    preview.length > 1
+      ? `${preview.length}× ${plan.options.name}: ${sizeLabel(preview[0])}`
+      : `${plan.options.names?.[0] ?? plan.options.name}: ${sizeLabel(preview[0])}`
+  ui.setPlaceHover({ plan, preview, key, label })
 }
 
 function placeAtHover() {
   const ui = useUiStore.getState()
   const hover = ui.placeHover
   if (!hover) return
+  if (hover.drawer) {
+    // Drawers have many settings: confirm them in the dialog.
+    ui.setPlacing(null)
+    ui.editDrawer(hover.drawer)
+    return
+  }
+  if (!hover.plan) return
   const r = useProjectStore.getState().insertBetween(hover.plan.a, hover.plan.b, hover.plan.options)
   if (typeof r === 'string') ui.notify(r)
   ui.setPlaceHover(null)
@@ -266,6 +297,8 @@ export function Viewport3D() {
   const down = useRef({ x: 0, y: 0 })
 
   const placing = useUiStore((s) => s.placing)
+  const hiddenIds = useUiStore((s) => s.hidden)
+  const hidden = useMemo(() => new Set(hiddenIds), [hiddenIds])
 
   const onPanelClick = (panel: Panel) => (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
@@ -308,7 +341,7 @@ export function Viewport3D() {
           fadeDistance={30000}
           position={[0, -0.5, 0]}
         />
-        {project.panels.map((p) => (
+        {project.panels.filter((p) => !hidden.has(p.id)).map((p) => (
           <PanelMesh
             key={p.id}
             panel={p}

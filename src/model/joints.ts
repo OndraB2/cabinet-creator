@@ -1,4 +1,5 @@
 import type { Joint, Panel, Project } from './types'
+import { rebuildDrawers } from './drawers'
 import {
   AXES,
   EPS,
@@ -81,6 +82,7 @@ export function solve(input: Project): SolveResult {
     }
   }
 
+  rebuildDrawers(project, warnings)
   return { project, warnings }
 }
 

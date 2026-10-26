@@ -1,12 +1,14 @@
 import { create } from 'zustand'
 import { temporal } from 'zundo'
-import type { Axis, EdgeBand, Joint, Material, Panel, Project, Settings, Vec3 } from '../model/types'
+import type { Axis, Drawer, EdgeBand, Joint, Material, Panel, Project, Settings, Vec3 } from '../model/types'
 import { DEFAULT_MATERIALS, MATERIALS_ADDED_IN, PROJECT_VERSION, emptyProject, makePanel } from '../model/defaults'
 import { joinPanels, solve, swapJoint } from '../model/joints'
 import { insertBetween, type InsertOptions } from '../model/insert'
 import { createCarcass, nextOrigin, type CarcassOptions } from '../model/templates'
 import { movedProject } from '../model/snapping'
-import { AXES, clonePanel, newId, rotatePanel, vec } from '../model/geometry'
+import { renameCabinet } from '../model/names'
+import { duplicatePanels } from '../model/duplicate'
+import { AXES, clonePanel, rotatePanel, vec } from '../model/geometry'
 
 const STORAGE_KEY = 'cabinet-creator:project'
 
@@ -36,6 +38,9 @@ interface ProjectState {
   deleteMaterial(id: string): Result
   upsertBand(b: EdgeBand): void
   deleteBand(id: string): void
+  renameCabinet(panelId: string, prefix: string): void
+  saveDrawer(d: Drawer): void
+  deleteDrawer(id: string): void
   updateSettings(s: Partial<Settings>): void
   rename(name: string): void
 }
@@ -57,6 +62,7 @@ export function normalizeProject(raw: Partial<Project>): Project {
     joints: raw.joints ?? [],
     materials,
     bands: raw.bands ?? base.bands,
+    drawers: raw.drawers ?? [],
     settings: { ...base.settings, ...raw.settings },
   }
 }
@@ -84,7 +90,8 @@ export const useProjectStore = create<ProjectState>()(
       }
 
       return {
-        project: loadSaved(),
+        // Re-solve on load so generated parts (drawers) follow the current rules.
+        project: solve(loadSaved()).project,
 
         load: (project) => commit(normalizeProject(project)),
         newProject: () => commit(emptyProject()),
@@ -155,34 +162,30 @@ export const useProjectStore = create<ProjectState>()(
 
         movePanels(ids, delta) {
           if (AXES.every((a) => delta[a] === 0)) return
-          set({ project: movedProject(get().project, ids, delta) })
+          const movable = get().project.panels.filter((x) => ids.includes(x.id) && !x.drawerId).map((x) => x.id)
+          set({ project: movedProject(get().project, movable, delta) })
         },
 
         duplicatePanels(ids) {
-          const p = get().project
-          const copies = p.panels
-            .filter((x) => ids.includes(x.id))
-            .map((x) => {
-              const c = clonePanel(x)
-              c.id = newId('p')
-              c.name = `${x.name} (kopie)`
-              c.pos[x.thicknessAxis] += x.size[x.thicknessAxis] + 50
-              return c
-            })
-          commit({ ...p, panels: [...p.panels, ...copies] })
-          return ok(copies.map((c) => c.id))
+          const r = duplicatePanels(get().project, ids)
+          set({ project: r.project })
+          return ok(r.newIds)
         },
 
         deletePanels(ids) {
           const p = get().project
+          const drawerIds = new Set(p.panels.filter((x) => ids.includes(x.id) && x.drawerId).map((x) => x.drawerId))
           commit({
             ...p,
             panels: p.panels.filter((x) => !ids.includes(x.id)),
             joints: p.joints.filter((j) => !ids.includes(j.over) && !ids.includes(j.butt)),
+            drawers: p.drawers.filter((d) => !drawerIds.has(d.id)),
           })
         },
 
         join(first, second) {
+          if (get().project.panels.some((x) => (x.id === first || x.id === second) && x.drawerId))
+            return 'Díly šuplíků se upravují přes nastavení šuplíků.'
           const r = joinPanels(get().project, first, second)
           if (typeof r === 'string') return r
           commit(r)
@@ -238,6 +241,21 @@ export const useProjectStore = create<ProjectState>()(
               return c
             }),
           })
+        },
+
+        renameCabinet(panelId, prefix) {
+          commit(renameCabinet(get().project, panelId, prefix.trim()))
+        },
+
+        saveDrawer(d) {
+          const p = get().project
+          const exists = p.drawers.some((x) => x.id === d.id)
+          commit({ ...p, drawers: exists ? p.drawers.map((x) => (x.id === d.id ? d : x)) : [...p.drawers, d] })
+        },
+
+        deleteDrawer(id) {
+          const p = get().project
+          commit({ ...p, drawers: p.drawers.filter((x) => x.id !== id) })
         },
 
         updateSettings(s) {

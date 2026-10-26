@@ -54,6 +54,7 @@ export function cloneProject(p: Project): Project {
     joints: p.joints.map((j) => ({ ...j })),
     materials: p.materials.map((m) => ({ ...m })),
     bands: p.bands.map((b) => ({ ...b })),
+    drawers: (p.drawers ?? []).map((d) => ({ ...d, frontHeights: [...d.frontHeights] })),
     settings: { ...p.settings },
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Panel, Project } from './types'
+import type { Drawer, Panel, Project } from './types'
 import { emptyProject, makePanel } from './defaults'
 import { createCarcass, DEFAULT_CARCASS, type CarcassOptions } from './templates'
 import { joinPanels, solve, swapJoint } from './joints'
@@ -9,6 +9,10 @@ import { snapDelta, movedProject } from './snapping'
 import { clearGaps } from './measure'
 import { evalExpr } from './expr'
 import { planAt, type InsideKind } from './place'
+import { defaultDrawer, findCompartment } from './drawers'
+import { partName, renameCabinet } from './names'
+import { drawerPartName, groupParts, shortName } from './groups'
+import { duplicatePanels } from './duplicate'
 import { rotatePanel, vec } from './geometry'
 
 const carcass = (o: Partial<CarcassOptions> = {}): Project => {
@@ -175,7 +179,7 @@ describe('insert between', () => {
 
 describe('placing shelves and partitions by pointing into the cabinet', () => {
   const place = (p: Project, point: [number, number, number], kind: InsideKind, setback = 0) => {
-    const plan = planAt(p, vec(...point), kind, { setback, bandId: undefined })
+    const plan = planAt(p, vec(...point), kind, { count: 1, setback, bandId: undefined })
     if (!plan) throw new Error('no compartment')
     return ok(insertBetween(p, plan.a, plan.b, plan.options)).project
   }
@@ -206,9 +210,19 @@ describe('placing shelves and partitions by pointing into the cabinet', () => {
     expect(byName(p, 'police 2').pos.y).toBe(369 + (333 - 18) / 2)
   })
 
+  it('several shelves at once are spread evenly over the compartment and named in sequence', () => {
+    const p0 = carcass({ name: 'Skříňka', shelves: 1 }) // existing 'Skříňka – police' at 351..369
+    const plan = planAt(p0, vec(300, 100, 300), 'shelf', { count: 3, setback: 0, bandId: undefined })!
+    const p = ok(insertBetween(p0, plan.a, plan.b, plan.options)).project
+    const added = ['Skříňka – police 2', 'Skříňka – police 3', 'Skříňka – police 4'].map((n) => byName(p, n))
+    // free 18..351 = 333, minus 3×18 → 4 gaps of 69.75
+    expect(added.map((x) => x.pos.y)).toEqual([87.75, 175.5, 263.25])
+    expect(added.every((x) => x.size.x === 564)).toBe(true)
+  })
+
   it('outside the cabinet there is nothing to place into', () => {
-    expect(planAt(carcass(), vec(-50, 100, 300), 'shelf', { setback: 0, bandId: undefined })).toBeNull()
-    expect(planAt(carcass(), vec(300, 100, 700), 'shelf', { setback: 0, bandId: undefined })).toBeNull()
+    expect(planAt(carcass(), vec(-50, 100, 300), 'shelf', { count: 1, setback: 0, bandId: undefined })).toBeNull()
+    expect(planAt(carcass(), vec(300, 100, 700), 'shelf', { count: 1, setback: 0, bandId: undefined })).toBeNull()
   })
 })
 
@@ -311,5 +325,189 @@ describe('25 mm boards', () => {
     // a current project where the user deleted them stays as it is
     const current = normalizeProject({ ...p, materials: p.materials.filter((m) => m.thickness !== 25) })
     expect(current.materials.map((m) => m.thickness)).not.toContain(25)
+  })
+})
+
+describe('drawers', () => {
+  const withDrawers = (o: Partial<CarcassOptions>, d: Partial<Drawer> = {}) => {
+    const p0 = carcass({ back: 'overlay', shelves: 0, frontBandId: 'b_abs2', ...o })
+    const refs = findCompartment(p0, vec(300, 300, 300))
+    if (!refs) throw new Error('no compartment')
+    const drawer = defaultDrawer(p0, refs, { name: 'Šuplík', ...d })
+    return solve({ ...p0, drawers: [drawer] }).project
+  }
+  const part = (p: Project, name: string) => cutPart(p, byName(p, name))
+
+  it('three overlay drawers on ball runners', () => {
+    const p = withDrawers({})
+    // fronts: 600 − 3 wide, 720 / 3 − 3 high, banded all round with ABS 2
+    const front = part(p, 'Šuplík 1 – čelo')
+    expect([front.length, front.width]).toEqual([597, 237])
+    expect([front.cutLength, front.cutWidth]).toEqual([593, 233])
+    expect(byName(p, 'Šuplík 1 – čelo').pos).toEqual({ x: 1.5, y: 481.5, z: 560 })
+    // box: 564 − 2×13 wide, front height − 40, runner 550 (depth 557 available)
+    const side = part(p, 'Šuplík 1 – bočnice')
+    expect([side.length, side.width]).toEqual([550, 194]) // 197 − 3 mm bottom underneath
+    const wall = part(p, 'Šuplík 1 – přední stěna')
+    expect([wall.length, wall.width]).toEqual([502, 194]) // 538 − 2×18
+    const bottom = part(p, 'Šuplík 1 – dno')
+    expect([bottom.length, bottom.width, bottom.thickness]).toEqual([550, 538, 3])
+    expect(p.panels.filter((x) => x.drawerId)).toHaveLength(3 * 6)
+  })
+
+  it('inset fronts, grooved bottom, under-mount runners', () => {
+    const p = withDrawers({}, { front: 'inset', bottom: 'groove', runner: 'under', sideClearance: 5, count: 2 })
+    const front = part(p, 'Šuplík 1 – čelo')
+    // opening 564 × 684, gap 3 all round and between
+    expect([front.length, front.width]).toEqual([558, 337.5])
+    // box behind the 18 mm front: 557 − 18 = 539 → 500 runner; width 564 − 10 = 554
+    const side = part(p, 'Šuplík 1 – bočnice')
+    expect([side.length, side.width]).toEqual([500, 297.5])
+    const bottom = part(p, 'Šuplík 1 – dno')
+    expect([bottom.length, bottom.width]).toEqual([518 + 14, 464 + 14])
+  })
+
+  it('box band goes on the top edges only, not on the front edges of the sides', () => {
+    const p = withDrawers({}, { boxBandId: 'b_abs05' })
+    const side = byName(p, 'Šuplík 1 – bočnice')
+    expect(side.edges).toEqual({ 'y+': 'b_abs05' })
+    expect(byName(p, 'Šuplík 1 – přední stěna').edges).toEqual({ 'y+': 'b_abs05' })
+    // 550 long side: the top edge band narrows the height, the length stays
+    expect([part(p, 'Šuplík 1 – bočnice').cutLength, part(p, 'Šuplík 1 – bočnice').cutWidth]).toEqual([550, 193.5])
+  })
+
+  it('front heights from the top, the rest share the remainder', () => {
+    const p = withDrawers({}, { frontHeights: [150] })
+    expect(part(p, 'Šuplík 1 – čelo').width).toBe(150)
+    expect(part(p, 'Šuplík 2 – čelo').width).toBe((720 - 153) / 2 - 3)
+  })
+
+  it('follows the carcass and disappears with its compartment', () => {
+    const p = withDrawers({})
+    const wider = movedProject(p, [byName(p, 'bok pravý').id], vec(100, 0, 0))
+    expect(part(wider, 'Šuplík 1 – čelo').length).toBe(697)
+    expect(part(wider, 'Šuplík 1 – přední stěna').length).toBe(602)
+    const gone = solve({ ...p, panels: p.panels.filter((x) => x.name !== 'Dno') }).project
+    expect(gone.drawers).toHaveLength(0)
+    expect(gone.panels.some((x) => x.drawerId)).toBe(false)
+  })
+
+  it('auto runner length respects an inset back', () => {
+    const p = withDrawers({ back: 'inset' })
+    expect(part(p, 'Šuplík 1 – bočnice').length).toBe(550) // 560 − 3 back = 557 → 550
+  })
+})
+
+describe('names follow the cabinet', () => {
+  it('shelf next to an unprefixed partition still gets the cabinet prefix', () => {
+    const p0 = carcass({ name: 'Skříňka', shelves: 0 })
+    // a partition added without prefix (e.g. renamed by hand)
+    const r = ok(
+      insertBetween(p0, byName(p0, 'Skříňka – dno').id, byName(p0, 'Skříňka – strop').id, {
+        name: 'Příčka',
+        materialId: 'm_dtd_white',
+        thicknessAxis: 'x',
+        count: 1,
+        placement: 'even',
+        setbackStart: 0,
+        setbackEnd: 0,
+      }),
+    ).project
+    const plan = planAt(r, vec(450, 300, 300), 'shelf', { count: 1, setback: 0, bandId: undefined })!
+    expect(r.panels.find((x) => x.id === plan.a)!.name).toBe('Příčka')
+    expect(plan.options.name).toBe('Skříňka – police')
+    expect(partName(r, plan.a, 'příčka')).toBe('Skříňka – příčka')
+  })
+
+  it('drawers get the cabinet prefix too', () => {
+    const p = carcass({ name: 'Kuchyň', shelves: 0 })
+    const d = defaultDrawer(p, findCompartment(p, vec(300, 300, 300))!)
+    expect(d.name).toBe('Kuchyň – šuplík')
+  })
+
+  it('renaming a cabinet renames all its panels and drawers', () => {
+    const p0 = carcass({ shelves: 1 })
+    const d = defaultDrawer(p0, findCompartment(p0, vec(300, 100, 300))!)
+    const p = solve({ ...renameCabinet({ ...p0, drawers: [d] }, byName(p0, 'bok levý').id, 'Komoda'), drawers: [] }).project
+    expect(p.panels.map((x) => x.name)).toEqual([
+      'Komoda – bok levý',
+      'Komoda – bok pravý',
+      'Komoda – dno',
+      'Komoda – strop',
+      'Komoda – police',
+    ])
+    const q = solve(renameCabinet(solve({ ...p0, drawers: [d] }).project, byName(p0, 'dno').id, 'Komoda')).project
+    expect(q.drawers[0].name).toBe('Komoda – šuplík')
+    expect(q.panels.some((x) => x.name === 'Komoda – šuplík 1 – čelo')).toBe(true)
+  })
+})
+
+describe('parts list groups', () => {
+  it('groups by cabinet with drawers, unnamed cabinets get a number, loose panels apart', () => {
+    let p = carcass({ name: 'Komoda', shelves: 1 })
+    const d = defaultDrawer(p, findCompartment(p, vec(300, 100, 300))!)
+    p = ok(createCarcass({ ...p, drawers: [d] }, { ...DEFAULT_CARCASS, name: '', back: 'none', shelves: 0 }))
+    const loose = makePanel('Deska', 'm_dtd_white', 'y', vec(5000, 0, 0), vec(400, 18, 300))
+    p = solve({ ...p, panels: [...p.panels, loose] }).project
+
+    const g = groupParts(p)
+    expect(g.cabinets.map((c) => c.label)).toEqual(['Komoda', 'Skříňka 1'])
+    const komoda = g.cabinets[0]
+    expect(komoda.panels.map((x) => shortName(x.name, komoda.prefix))).toEqual([
+      'Bok levý',
+      'Bok pravý',
+      'Dno',
+      'Strop',
+      'Police',
+    ])
+    expect(komoda.drawers).toHaveLength(1)
+    expect(komoda.drawers[0].panels).toHaveLength(3 * 6)
+    expect(shortName(komoda.drawers[0].drawer.name, komoda.prefix)).toBe('Šuplík')
+    expect(komoda.size).toEqual({ x: 600, y: 720, z: 560 })
+    expect(g.cabinets[1].panels).toHaveLength(4)
+    expect(g.loose.map((x) => x.name)).toEqual(['Deska'])
+    expect(komoda.drawers[0].panels.slice(0, 2).map((x) => drawerPartName(x.name, 'Komoda – šuplík'))).toEqual([
+      '1. čelo',
+      '1. bočnice',
+    ])
+    expect(drawerPartName('Šuplík – dno', 'Šuplík')).toBe('Dno')
+  })
+})
+
+describe('duplicating', () => {
+  it('a whole cabinet with drawers stays intact and gets its own name', () => {
+    const p0 = carcass({ name: 'Komoda', back: 'overlay', shelves: 1 })
+    const d = defaultDrawer(p0, findCompartment(p0, vec(300, 100, 300))!)
+    const p1 = solve({ ...p0, drawers: [d] }).project
+    const ids = p1.panels.filter((x) => !x.drawerId).map((x) => x.id)
+    const { project: p, newIds } = duplicatePanels(p1, ids)
+
+    expect(newIds).toHaveLength(ids.length)
+    const copy = p.panels.filter((x) => newIds.includes(x.id))
+    // same shape, shifted right of the original as one block
+    for (const [i, c] of copy.entries()) {
+      const o = p1.panels.find((x) => x.id === ids[i])!
+      expect(c.size).toEqual(o.size)
+      expect(c.pos.y).toBe(o.pos.y)
+      expect(c.pos.z).toBe(o.pos.z)
+      expect(c.pos.x - o.pos.x).toBe(600 + 200)
+    }
+    expect(copy.map((x) => x.name)).toContain('Komoda 2 – bok levý')
+    expect(p.joints).toHaveLength(p1.joints.length * 2)
+    expect(p.drawers.map((x) => x.name)).toEqual(['Komoda – šuplík', 'Komoda 2 – šuplík'])
+    expect(p.panels.filter((x) => x.drawerId)).toHaveLength(2 * 3 * 6)
+    expect(groupParts(p).cabinets.map((c) => c.label)).toEqual(['Komoda', 'Komoda 2'])
+
+    // the copy is still a working cabinet: moving its right side resizes its bottom only
+    const right2 = p.panels.find((x) => x.name === 'Komoda 2 – bok pravý')!
+    const moved = movedProject(p, [right2.id], vec(100, 0, 0))
+    expect(finished(moved, 'Komoda 2 – dno')[0]).toBe(664)
+    expect(finished(moved, 'Komoda – dno')[0]).toBe(564)
+  })
+
+  it('a single loose board is marked as a copy', () => {
+    const b = makePanel('Deska', 'm_dtd_white', 'y', vec(0, 0, 0), vec(400, 18, 300))
+    const { project } = duplicatePanels({ ...emptyProject(), panels: [b] }, [b.id])
+    expect(project.panels.map((x) => x.name)).toEqual(['Deska', 'Deska (kopie)'])
   })
 })

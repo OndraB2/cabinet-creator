@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import type { Axis, Face, Panel, Project } from '../model/types'
 import { AXES, FACE_LABEL, faceAxes, fmt, materialOf } from '../model/geometry'
 import { cutPart } from '../model/cutlist'
+import { cabinetOf, cabinetPrefix } from '../model/names'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { NumInput } from './NumInput'
@@ -12,6 +14,32 @@ const GRAIN_LABEL: Record<Axis, string> = { x: 'vodorovně (X)', y: 'svisle (Y)'
 function heldEnds(project: Project, id: string, axis: Axis) {
   const ends = project.joints.filter((j) => j.butt === id && j.axis === axis).map((j) => j.buttEnd)
   return { min: ends.includes('min'), max: ends.includes('max') }
+}
+
+/** Prefix shared by every panel of the cabinet; commits on Enter or leaving the field. */
+function CabinetName({ panel, project }: { panel: Panel; project: Project }) {
+  const current = cabinetPrefix(project, panel.id)
+  const [text, setText] = useState(current)
+  const [shown, setShown] = useState(current)
+  if (shown !== current) {
+    setShown(current)
+    setText(current)
+  }
+  const commit = () => {
+    if (text.trim() !== current) useProjectStore.getState().renameCabinet(panel.id, text)
+  }
+  return (
+    <label className="field" title="Předpona názvů všech dílů skříňky, např. „Skříňka – police“">
+      <span>Skříňka (předpona názvů dílů)</span>
+      <input
+        value={text}
+        placeholder="bez předpony"
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+      />
+    </label>
+  )
 }
 
 function PanelProperties({ panel, project }: { panel: Panel; project: Project }) {
@@ -28,6 +56,7 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
         <span>Název</span>
         <input value={panel.name} onChange={(e) => store.updatePanel(panel.id, (p) => (p.name = e.target.value))} />
       </label>
+      {cabinetOf(project, panel.id).length > 1 && <CabinetName panel={panel} project={project} />}
       <label className="field">
         <span>Materiál</span>
         <select
@@ -190,6 +219,52 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
   )
 }
 
+/** Drawer parts are generated: show their size and let the user edit the whole drawer stack. */
+function DrawerPartProperties({ panel, project }: { panel: Panel; project: Project }) {
+  const drawer = project.drawers.find((d) => d.id === panel.drawerId)
+  const part = cutPart(project, panel)
+  if (!drawer) return null
+  return (
+    <div className="props">
+      <p>
+        <strong>{panel.name}</strong>
+      </p>
+      <div className="finished">
+        <div>
+          <span className="finished__label">Deska bez hran (nářez)</span>
+          <strong>
+            {fmt(part.cutLength)} × {fmt(part.cutWidth)} × {fmt(part.thickness)}
+          </strong>
+        </div>
+        <div>
+          <span className="finished__label">S hranami (hotový)</span>
+          <strong>
+            {fmt(part.length)} × {fmt(part.width)}
+          </strong>
+        </div>
+      </div>
+      <p className="hint">
+        Díl patří k šuplíkům „{drawer.name}“ ({drawer.count} ks). Rozměry se počítají z přihrádky a nastavení šuplíků
+        – přepočítají se samy, když změníš korpus.
+      </p>
+      <div className="row">
+        <button className="primary" onClick={() => useUiStore.getState().editDrawer(drawer)}>
+          Upravit šuplíky…
+        </button>
+        <button
+          className="danger"
+          onClick={() => {
+            useProjectStore.getState().deleteDrawer(drawer.id)
+            useUiStore.getState().setSelection([])
+          }}
+        >
+          Smazat šuplíky
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function PropertiesPanel() {
   const project = useProjectStore((s) => s.project)
   const selection = useUiStore((s) => s.selection)
@@ -198,7 +273,12 @@ export function PropertiesPanel() {
   return (
     <aside className="sidebar sidebar--right">
       <h2>Vlastnosti</h2>
-      {selected.length === 1 && <PanelProperties panel={selected[0]} project={project} />}
+      {selected.length === 1 &&
+        (selected[0].drawerId ? (
+          <DrawerPartProperties panel={selected[0]} project={project} />
+        ) : (
+          <PanelProperties panel={selected[0]} project={project} />
+        ))}
       {selected.length > 1 && (
         <div className="props">
           <p>
@@ -230,6 +310,9 @@ export function PropertiesPanel() {
             <li>
               <strong>+ Police</strong> / <strong>+ Příčka</strong> → klikni do přihrádky skříňky, rozměr se dopočítá
               sám.
+            </li>
+            <li>
+              <strong>+ Šuplíky</strong> → klikni do přihrádky, v dialogu nastavíš počet, výsuvy, čela a dno.
             </li>
             <li>
               Dva boky → <strong>Vložit mezi…</strong> přidá víc polic rovnoměrně najednou.

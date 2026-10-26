@@ -17,12 +17,19 @@ pnpm build      # statická verze do dist/
   Do číselných polí jde psát i výpočet (`600-2*18`).
 - **Spojit** (2 kolmé desky): první vybraná přesahuje, druhá se zkrátí/prodlouží k její ploše.
   **Prohodit přesah** otočí spoj (dno mezi boky ↔ boky na dně) a zachová vnější rozměr.
-- **+ Police / + Příčka**: najeď do přihrádky skříňky a klikni. Zelený náhled ukáže rozměr; díl vyplní přihrádku
+- **+ Police / + Příčka**: nastav počet, najeď do přihrádky skříňky a klikni. Zelený náhled ukáže rozměr; díl vyplní přihrádku
   (police mezi boky/příčkami, příčka mezi dnem/policemi), vloží se doprostřed volného místa a zůstane spojený.
   Materiál a přední hrana se převezmou z korpusu. Esc ukončí vkládání.
+- **+ Šuplíky**: klikni do přihrádky a v dialogu nastav počet, výšky čel (odshora, zbytek rovnoměrně), výsuvy
+  (kuličkové boční / spodní skryté, vůle na stranu, délka – automaticky nejdelší, co se vejde), čela (na dveře přes
+  korpus / vložená, spára, hrana dokola), korpus šuplíku (materiál, o kolik nižší než čelo) a dno (přibité zespodu,
+  v drážce, deska mezi stěnami). Dialog ukazuje rozměry všech dílů. Šuplíky se přepočítají se změnou korpusu;
+  upravují se přes „Upravit šuplíky…“ u kteréhokoli jejich dílu.
 - **Vložit mezi…** (2 rovnoběžné desky): police, příčky nebo záda přesně do mezery, i víc kusů rovnoměrně.
 - Spojené desky se přepočítávají: posuneš bok → dno, strop a police změní délku.
 - Šipkami se deska posouvá a přichytává k plochám ostatních desek.
+- Seznam dílů vlevo je seskupený po skříňkách (šuplíky jako podskupina). **Oko** u dílu, šuplíku nebo skříňky ji
+  skryje/zobrazí v 3D náhledu (v kusovníku zůstává). **H** skryje vybrané díly, **Shift+H** zobrazí vše.
 - Záložka **Kusovník**: rozměry pro nářez (délka po létě, odečet ABS hrany), seskupené stejné díly,
   m² materiálu a metry hran. Export do CSV (Excel) a tisk/PDF.
 - Projekt se průběžně ukládá v prohlížeči; **Uložit/Otevřít** pracuje se souborem `.cabinet.json`.

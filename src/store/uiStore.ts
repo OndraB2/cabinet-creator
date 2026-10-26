@@ -1,9 +1,21 @@
 import { create } from 'zustand'
-import type { Panel, Vec3 } from '../model/types'
+import type { Drawer, Panel, Vec3 } from '../model/types'
 import type { InsideKind, PlacePlan, PlacePrefs } from '../model/place'
 
+const HIDDEN_KEY = 'cabinet-creator:hidden'
+
+function loadHidden(): string[] {
+  try {
+    const raw = localStorage.getItem(HIDDEN_KEY)
+    const ids = raw ? JSON.parse(raw) : []
+    return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
 export type ViewPreset = '3d' | 'front' | 'side' | 'top'
-export type Dialog = null | 'carcass' | 'insert' | 'materials'
+export type Dialog = null | 'carcass' | 'insert' | 'materials' | 'drawer'
 
 interface UiState {
   /** Selected panel ids in click order (the first one runs through when joining). */
@@ -16,11 +28,17 @@ interface UiState {
   toast: { text: string; kind: 'error' | 'info'; id: number } | null
   /** Live drag preview: panels being moved and the snapped offset. */
   drag: { ids: string[]; delta: Vec3 } | null
-  /** Placing shelves/partitions by pointing into a cabinet. */
-  placing: InsideKind | null
+  /** Placing shelves/partitions/drawers by pointing into a cabinet. */
+  placing: InsideKind | 'drawer' | null
   placePrefs: PlacePrefs
   /** What a click would insert at the current pointer position. */
-  placeHover: { plan: PlacePlan; preview: Panel[]; key: string } | null
+  placeHover: { key: string; preview: Panel[]; label: string; plan?: PlacePlan; drawer?: Drawer } | null
+  /** Drawer stack being created or edited in the drawer dialog. */
+  drawerDraft: Drawer | null
+  /** Settings of the last created drawers, reused for the next ones. */
+  drawerPrefs: Partial<Drawer>
+  /** Panels hidden in the 3D view (view state only: they stay in the project and cut list). */
+  hidden: string[]
 
   select(id: string, additive: boolean): void
   setSelection(ids: string[]): void
@@ -30,7 +48,11 @@ interface UiState {
   openDialog(d: Dialog): void
   notify(text: string, kind?: 'error' | 'info'): void
   setDrag(drag: UiState['drag']): void
-  setPlacing(kind: InsideKind | null): void
+  setPlacing(kind: UiState['placing']): void
+  editDrawer(d: Drawer | null): void
+  setDrawerPrefs(prefs: Partial<Drawer>): void
+  setHidden(ids: string[], hidden: boolean): void
+  showAll(): void
   setPlacePrefs(prefs: Partial<PlacePrefs>): void
   setPlaceHover(hover: UiState['placeHover']): void
 }
@@ -44,8 +66,11 @@ export const useUiStore = create<UiState>()((set, get) => ({
   toast: null,
   drag: null,
   placing: null,
-  placePrefs: { setback: 0, bandId: undefined },
+  placePrefs: { count: 1, setback: 0, bandId: undefined },
   placeHover: null,
+  drawerDraft: null,
+  drawerPrefs: {},
+  hidden: loadHidden(),
 
   select(id, additive) {
     const sel = get().selection
@@ -61,8 +86,29 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setDrag: (drag) => set({ drag }),
   setPlacing: (placing) =>
     set(placing ? { placing, placeHover: null, selection: [] } : { placing: null, placeHover: null }),
+  editDrawer: (d) => set(d ? { drawerDraft: d, dialog: 'drawer' } : { drawerDraft: null, dialog: null }),
+  setDrawerPrefs: (drawerPrefs) => set({ drawerPrefs }),
+  setHidden(ids, hide) {
+    const hidden = new Set(get().hidden)
+    for (const id of ids) {
+      if (hide) hidden.add(id)
+      else hidden.delete(id)
+    }
+    // Hidden panels cannot be picked in the view, so they leave the selection.
+    set({ hidden: [...hidden], selection: hide ? get().selection.filter((id) => !hidden.has(id)) : get().selection })
+  },
+  showAll: () => set({ hidden: [] }),
   setPlacePrefs: (prefs) => set({ placePrefs: { ...get().placePrefs, ...prefs } }),
   setPlaceHover(hover) {
     if ((hover?.key ?? null) !== (get().placeHover?.key ?? null)) set({ placeHover: hover })
   },
 }))
+
+useUiStore.subscribe((s, prev) => {
+  if (s.hidden === prev.hidden) return
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(s.hidden))
+  } catch {
+    // Storage blocked – visibility just isn't remembered.
+  }
+})

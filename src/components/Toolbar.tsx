@@ -138,6 +138,13 @@ export function Toolbar() {
             >
               + Příčka
             </button>
+            <button
+              aria-pressed={placing === 'drawer'}
+              onClick={() => setPlacing(placing === 'drawer' ? null : 'drawer')}
+              title="Najeď do přihrádky a klikni – šuplíky ji vyplní"
+            >
+              + Šuplíky
+            </button>
           </div>
 
           <div className="toolbar__group">

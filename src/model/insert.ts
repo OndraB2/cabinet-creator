@@ -5,6 +5,8 @@ import { solve } from './joints'
 
 export interface InsertOptions {
   name: string
+  /** Names for the individual panels when inserting several; defaults to "name 1", "name 2", … */
+  names?: string[]
   materialId: string
   /** Thickness axis of the new panel(s): 'y' = shelf, 'x' = partition, 'z' = back. */
   thicknessAxis: Axis
@@ -136,7 +138,7 @@ export function insertBetween(input: Project, aId: string, bId: string, opts: In
     size[T] = thickness
     pos[R] = r0
     size[R] = r1 - r0
-    const name = n > 1 ? `${opts.name} ${i + 1}` : opts.name
+    const name = opts.names?.[i] ?? (n > 1 ? `${opts.name} ${i + 1}` : opts.name)
     const panel = makePanel(name, material.id, T, pos, size)
     if (opts.frontBandId && T !== 'z') panel.edges['z+'] = opts.frontBandId
     project.panels.push(panel)
