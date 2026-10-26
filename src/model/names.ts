@@ -37,10 +37,25 @@ export function partName(project: Project, panelId: string, part: string): strin
   return prefix ? `${prefix}${NAME_SEPARATOR}${part}` : part[0].toUpperCase() + part.slice(1)
 }
 
-export function uniqueName(names: Iterable<string>, base: string, numbered = (i: number) => `${base} ${i}`): string {
+/**
+ * A name not used yet. With the default numbering it continues after the highest number in
+ * use ("police 1–3" → "police 4"; a bare "police" counts as 1).
+ */
+export function uniqueName(names: Iterable<string>, base: string, numbered?: (i: number) => string): string {
   const taken = new Set(names)
-  if (!taken.has(base)) return base
-  for (let i = 2; ; i++) if (!taken.has(numbered(i))) return numbered(i)
+  if (numbered) {
+    if (!taken.has(base)) return base
+    for (let i = 2; ; i++) if (!taken.has(numbered(i))) return numbered(i)
+  }
+  let highest = 0
+  for (const name of taken) {
+    if (name === base) highest = Math.max(highest, 1)
+    else if (name.startsWith(base + ' ')) {
+      const n = Number(name.slice(base.length + 1))
+      if (Number.isInteger(n) && n > 0) highest = Math.max(highest, n)
+    }
+  }
+  return highest === 0 ? base : `${base} ${highest + 1}`
 }
 
 /** `count` names not used yet: "Police", "Police 2", "Police 3", … continuing past taken ones. */

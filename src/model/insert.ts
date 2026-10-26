@@ -11,7 +11,11 @@ export interface InsertOptions {
   /** Thickness axis of the new panel(s): 'y' = shelf, 'x' = partition, 'z' = back. */
   thicknessAxis: Axis
   count: number
-  placement: 'even' | 'start' | 'end'
+  /** 'at': a single panel whose thickness-axis position is `at` (e.g. pasted at a fixed height). */
+  placement: 'even' | 'start' | 'end' | 'at'
+  at?: number
+  /** Grain direction of the new panels; defaults to their longer side. */
+  grainAxis?: Axis
   /** Shortening at the start/end of the remaining axis (e.g. back/front for a shelf). */
   setbackStart: number
   setbackEnd: number
@@ -118,7 +122,11 @@ export function insertBetween(input: Project, aId: string, bId: string, opts: In
   if (r1 - r0 < EPS) return 'Po odsazení nezbývá žádná šířka desky.'
 
   const positions: number[] = []
-  if (opts.placement === 'even') {
+  if (opts.placement === 'at') {
+    const at = opts.at ?? f0
+    if (at < f0 - EPS || at + thickness > f1 + EPS) return 'Na tom místě už je jiná deska.'
+    positions.push(at)
+  } else if (opts.placement === 'even') {
     const gap = (f1 - f0 - n * thickness) / (n + 1)
     for (let i = 0; i < n; i++) positions.push(f0 + gap * (i + 1) + thickness * i)
   } else if (opts.placement === 'start') {
@@ -139,7 +147,7 @@ export function insertBetween(input: Project, aId: string, bId: string, opts: In
     pos[R] = r0
     size[R] = r1 - r0
     const name = opts.names?.[i] ?? (n > 1 ? `${opts.name} ${i + 1}` : opts.name)
-    const panel = makePanel(name, material.id, T, pos, size)
+    const panel = makePanel(name, material.id, T, pos, size, opts.grainAxis)
     if (opts.frontBandId && T !== 'z') panel.edges['z+'] = opts.frontBandId
     project.panels.push(panel)
     newIds.push(panel.id)

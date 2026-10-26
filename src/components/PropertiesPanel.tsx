@@ -315,6 +315,10 @@ export function PropertiesPanel() {
               <strong>+ Šuplíky</strong> → klikni do přihrádky, v dialogu nastavíš počet, výsuvy, čela a dno.
             </li>
             <li>
+              Police z jedné skříně do druhé: vyber je, <strong>Kopírovat</strong> (Ctrl+C), pak{' '}
+              <strong>Vložit</strong> (Ctrl+V) a klikni do druhé skříně.
+            </li>
+            <li>
               Dva boky → <strong>Vložit mezi…</strong> přidá víc polic rovnoměrně najednou.
             </li>
             <li>Šipkami posuneš desku, přichytí se k plochám ostatních desek.</li>

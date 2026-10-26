@@ -8,7 +8,7 @@ import { buildCutList, cutPart } from './cutlist'
 import { snapDelta, movedProject } from './snapping'
 import { clearGaps } from './measure'
 import { evalExpr } from './expr'
-import { planAt, type InsideKind } from './place'
+import { copyInside, pasteInside, planAt, type ClipItem, type InsideKind } from './place'
 import { defaultDrawer, findCompartment } from './drawers'
 import { partName, renameCabinet } from './names'
 import { drawerPartName, groupParts, shortName } from './groups'
@@ -505,9 +505,63 @@ describe('duplicating', () => {
     expect(finished(moved, 'Komoda – dno')[0]).toBe(564)
   })
 
+  it('copying shelves keeps them in their cabinet, joined to its sides', () => {
+    const p0 = carcass({ name: 'Skříň 3', shelves: 3 })
+    const shelves = p0.panels.filter((x) => x.name.includes('police'))
+    const { project: p, newIds } = duplicatePanels(p0, shelves.map((x) => x.id))
+    const copies = p.panels.filter((x) => newIds.includes(x.id))
+    expect(copies.map((x) => x.name)).toEqual(['Skříň 3 – police 4', 'Skříň 3 – police 5', 'Skříň 3 – police 6'])
+    expect(copies.every((x) => x.size.x === 564)).toBe(true)
+    expect(copies[0].pos.y).toBe(shelves[0].pos.y + 68)
+    // still part of the cabinet, not loose boards
+    const g = groupParts(p)
+    expect(g.loose).toHaveLength(0)
+    expect(g.cabinets).toHaveLength(1)
+    expect(g.cabinets[0].label).toBe('Skříň 3')
+    // and they follow the carcass
+    const wider = movedProject(p, [byName(p, 'Skříň 3 – bok pravý').id], vec(100, 0, 0))
+    expect(finished(wider, 'Skříň 3 – police 4')[0]).toBe(664)
+  })
+
   it('a single loose board is marked as a copy', () => {
     const b = makePanel('Deska', 'm_dtd_white', 'y', vec(0, 0, 0), vec(400, 18, 300))
     const { project } = duplicatePanels({ ...emptyProject(), panels: [b] }, [b.id])
     expect(project.panels.map((x) => x.name)).toEqual(['Deska', 'Deska (kopie)'])
+  })
+})
+
+describe('copying shelves into another cabinet', () => {
+  const two = () => {
+    const a = carcass({ name: 'Skříň 1', width: 900, height: 2200, depth: 600, shelves: 3, shelfSetback: 20, frontBandId: 'b_abs1' })
+    return ok(createCarcass(a, { ...DEFAULT_CARCASS, name: 'Skříň 2', width: 600, height: 2200, depth: 600, shelves: 0, frontBandId: 'b_abs2' }))
+  }
+
+  it('pasted shelves keep their height, fit the target width and stay joined', () => {
+    const p0 = two()
+    const shelves = p0.panels.filter((x) => x.name.startsWith('Skříň 1 – police'))
+    const clip = copyInside(p0, shelves.map((x) => x.id))
+    if (typeof clip === 'string') throw new Error(clip)
+    expect(clip.map((c) => c.setback)).toEqual([20, 20, 20])
+
+    const b = p0.panels.find((x) => x.name === 'Skříň 2 – bok levý')!
+    const r = pasteInside(p0, vec(b.pos.x + 300, 1000, 300), clip)
+    if (typeof r === 'string') throw new Error(r)
+    const pasted = r.project.panels.filter((x) => r.newIds.includes(x.id))
+    expect(pasted.map((x) => x.name)).toEqual(['Skříň 2 – police', 'Skříň 2 – police 2', 'Skříň 2 – police 3'])
+    expect(pasted.map((x) => x.pos.y)).toEqual(shelves.map((x) => x.pos.y))
+    expect(pasted.every((x) => x.size.x === 564)).toBe(true)
+    expect(pasted[0].size.z).toBe(597 - 20) // overlay back in Skříň 2; same 20 mm front setback
+    expect(pasted[0].edges['z+']).toBe('b_abs1') // band of the copied shelf
+    // part of Skříň 2 now
+    expect(groupParts(r.project).cabinets.find((c) => c.label === 'Skříň 2')!.panels).toHaveLength(8)
+    const wider = movedProject(r.project, [byName(r.project, 'Skříň 2 – bok pravý').id], vec(100, 0, 0))
+    expect(finished(wider, 'Skříň 2 – police')[0]).toBe(664)
+  })
+
+  it('refuses parts that are not shelves or partitions, and spots outside a cabinet', () => {
+    const p0 = two()
+    expect(typeof copyInside(p0, [byName(p0, 'Skříň 1 – bok levý').id])).toBe('string')
+    const clip = copyInside(p0, [byName(p0, 'Skříň 1 – police 1').id]) as ClipItem[]
+    expect(typeof pasteInside(p0, vec(-500, 1000, 300), clip)).toBe('string')
   })
 })

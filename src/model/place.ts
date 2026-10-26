@@ -1,7 +1,7 @@
-import type { Axis, Project, Vec3 } from './types'
-import { EPS, otherAxis, pmax, pmin } from './geometry'
-import type { InsertOptions } from './insert'
-import { partName, uniqueNames } from './names'
+import type { Axis, Panel, Project, Vec3 } from './types'
+import { EPS, bbox, otherAxis, pmax, pmin } from './geometry'
+import { insertBetween, type InsertOptions } from './insert'
+import { cabinetOf, partName, uniqueNames } from './names'
 
 export type InsideKind = 'shelf' | 'partition'
 
@@ -65,4 +65,82 @@ export function planAt(project: Project, point: Vec3, kind: InsideKind, prefs: P
       near: point[T],
     },
   }
+}
+
+/** A shelf or partition copied for pasting into another cabinet. */
+export interface ClipItem {
+  kind: InsideKind
+  /** Position on its thickness axis, measured from the cabinet's outer bottom (shelf) or left side (partition). */
+  offset: number
+  materialId: string
+  frontBandId?: string
+  setback: number
+  grainAxis: Axis
+}
+
+const kindOf = (p: Panel): InsideKind | null =>
+  p.thicknessAxis === KIND.shelf.thickness ? 'shelf' : p.thicknessAxis === KIND.partition.thickness ? 'partition' : null
+
+/** The cabinet's outer corner (min of its carcass panels, drawers left out). */
+const cabinetMin = (project: Project, panelId: string) =>
+  bbox(cabinetOf(project, panelId).filter((p) => !p.drawerId))!.min
+
+/** Copy shelves and partitions so they can be pasted into another cabinet. */
+export function copyInside(project: Project, ids: string[]): ClipItem[] | string {
+  const panels = project.panels.filter((p) => ids.includes(p.id) && !p.drawerId)
+  if (panels.length === 0) return 'Vyber police nebo příčky, které chceš zkopírovat.'
+  const items: ClipItem[] = []
+  for (const p of panels) {
+    const kind = kindOf(p)
+    const T = kind && KIND[kind].thickness
+    // Sides, bottom and top form the outside of the cabinet; only inner parts can be copied.
+    const box = bbox(cabinetOf(project, p.id).filter((x) => !x.drawerId))!
+    const outer = T !== null && (pmin(p, T) <= box.min[T] + EPS || pmax(p, T) >= box.max[T] - EPS)
+    if (!kind || !T || outer) return `„${p.name}“ není police ani příčka – do jiné skříně jde kopírovat jen ty.`
+    // Front setback: how far the part stays behind the walls it spans between.
+    const wall = project.joints
+      .filter((j) => j.butt === p.id && j.axis === KIND[kind].between)
+      .map((j) => project.panels.find((x) => x.id === j.over))
+      .find(Boolean)
+    items.push({
+      kind,
+      offset: p.pos[T] - cabinetMin(project, p.id)[T],
+      materialId: p.materialId,
+      frontBandId: p.edges['z+'],
+      setback: wall ? Math.max(0, Math.round((pmax(wall, 'z') - pmax(p, 'z')) * 10) / 10) : 0,
+      grainAxis: p.grainAxis,
+    })
+  }
+  return items
+}
+
+/**
+ * Paste copied shelves/partitions into the cabinet at `point`: each keeps its distance from
+ * the cabinet bottom (or left side) and spans the compartment there, joined to its walls.
+ */
+export function pasteInside(input: Project, point: Vec3, items: ClipItem[]): { project: Project; newIds: string[] } | string {
+  const target = planAt(input, point, items[0].kind, { count: 1, setback: 0, bandId: undefined })
+  if (!target) return 'Najeď do skříně, kam díly vložit.'
+  const min = cabinetMin(input, target.a)
+  let project = input
+  const newIds: string[] = []
+  for (const item of items) {
+    const T = KIND[item.kind].thickness
+    const thickness = project.materials.find((m) => m.id === item.materialId)?.thickness ?? 18
+    const at = min[T] + item.offset
+    const p = { ...point, [T]: at + thickness / 2 }
+    const plan = planAt(project, p, item.kind, { count: 1, setback: item.setback, bandId: item.frontBandId ?? null })
+    if (!plan) return 'Díl by byl mimo skříň – je nižší nebo užší než ta původní.'
+    const r = insertBetween(project, plan.a, plan.b, {
+      ...plan.options,
+      materialId: item.materialId,
+      placement: 'at',
+      at,
+      grainAxis: item.grainAxis,
+    })
+    if (typeof r === 'string') return r
+    project = r.project
+    newIds.push(...r.newIds)
+  }
+  return { project, newIds }
 }

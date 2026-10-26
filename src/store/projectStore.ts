@@ -8,6 +8,7 @@ import { createCarcass, nextOrigin, type CarcassOptions } from '../model/templat
 import { movedProject } from '../model/snapping'
 import { renameCabinet } from '../model/names'
 import { duplicatePanels } from '../model/duplicate'
+import { pasteInside, type ClipItem } from '../model/place'
 import { AXES, clonePanel, rotatePanel, vec } from '../model/geometry'
 
 const STORAGE_KEY = 'cabinet-creator:project'
@@ -39,6 +40,7 @@ interface ProjectState {
   upsertBand(b: EdgeBand): void
   deleteBand(id: string): void
   renameCabinet(panelId: string, prefix: string): void
+  paste(point: Vec3, items: ClipItem[]): Result
   saveDrawer(d: Drawer): void
   deleteDrawer(id: string): void
   updateSettings(s: Partial<Settings>): void
@@ -241,6 +243,13 @@ export const useProjectStore = create<ProjectState>()(
               return c
             }),
           })
+        },
+
+        paste(point, items) {
+          const r = pasteInside(get().project, point, items)
+          if (typeof r === 'string') return r
+          commit(r.project)
+          return ok(r.newIds)
         },
 
         renameCabinet(panelId, prefix) {

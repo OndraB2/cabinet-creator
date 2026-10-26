@@ -20,6 +20,9 @@ pnpm build      # statická verze do dist/
 - **+ Police / + Příčka**: nastav počet, najeď do přihrádky skříňky a klikni. Zelený náhled ukáže rozměr; díl vyplní přihrádku
   (police mezi boky/příčkami, příčka mezi dnem/policemi), vloží se doprostřed volného místa a zůstane spojený.
   Materiál a přední hrana se převezmou z korpusu. Esc ukončí vkládání.
+- **Kopírovat / Vložit** (Ctrl+C / Ctrl+V): vybrané police a příčky vložíš do jiné skříně – klikni do ní. Police
+  zachovají výšku ode dna, příčky vzdálenost od levého boku; šířka, napojení a číslování se přizpůsobí cílové skříni.
+  **Duplikovat** kopíruje celou skříň vedle, nebo díl uvnitř stejné skříně.
 - **+ Šuplíky**: klikni do přihrádky a v dialogu nastav počet, výšky čel (odshora, zbytek rovnoměrně), výsuvy
   (kuličkové boční / spodní skryté, vůle na stranu, délka – automaticky nejdelší, co se vejde), čela (na dveře přes
   korpus / vložená, spára, hrana dokola), korpus šuplíku (materiál, o kolik nižší než čelo) a dno (přibité zespodu,

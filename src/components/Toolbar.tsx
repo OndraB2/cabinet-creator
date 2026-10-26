@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { useStore } from 'zustand'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
-import { handleResult } from '../store/actions'
+import { copySelection, handleResult, startPaste } from '../store/actions'
 import { jointBetween } from '../model/joints'
 import { readProjectFile, saveProjectFile } from '../io/files'
 
@@ -31,7 +31,7 @@ function connectedTo(ids: string[]): string[] {
 export function Toolbar() {
   const project = useProjectStore((s) => s.project)
   const store = useProjectStore.getState()
-  const { selection, tab, setTab, openDialog, setSelection, notify, fit, placing, setPlacing } = useUiStore()
+  const { selection, tab, setTab, openDialog, setSelection, notify, fit, placing, setPlacing, clipboard } = useUiStore()
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0)
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -173,6 +173,21 @@ export function Toolbar() {
           </div>
 
           <div className="toolbar__group">
+            <button
+              disabled={!any}
+              onClick={copySelection}
+              title="Zkopíruje vybrané police/příčky pro vložení do jiné skříně (Ctrl+C)"
+            >
+              Kopírovat
+            </button>
+            <button
+              disabled={!clipboard}
+              aria-pressed={placing === 'paste'}
+              onClick={() => (placing === 'paste' ? setPlacing(null) : startPaste())}
+              title="Vloží zkopírované police/příčky – klikni do skříně (Ctrl+V)"
+            >
+              Vložit{clipboard ? ` (${clipboard.length})` : ''}
+            </button>
             <button disabled={!any} onClick={() => handleResult(store.duplicatePanels(selection))}>
               Duplikovat
             </button>

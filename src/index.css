@@ -132,6 +132,21 @@ input[type='color'] {
   background: #fafbfc;
   padding: 5px 12px;
 }
+.toolbar__row--tools {
+  gap: 8px;
+}
+.toolbar__row--tools .toolbar__group {
+  gap: 3px;
+  padding-left: 8px;
+}
+.toolbar__row--tools button {
+  padding: 4px 8px;
+}
+@media (max-width: 1700px) {
+  .toolbar__row--tools .toolbar__label {
+    display: none;
+  }
+}
 .toolbar__row--tools .toolbar__group:first-child {
   border-left: none;
   padding-left: 0;
@@ -746,6 +761,9 @@ input[type='color'] {
   z-index: 200;
   cursor: pointer;
   max-width: 90vw;
+}
+.toast--info {
+  background: #2b8a3e;
 }
 .toast--error {
   background: var(--danger);

@@ -7,7 +7,7 @@ import { CutListView } from './components/CutListView'
 import { Dialogs } from './components/Dialogs'
 import { useProjectStore } from './store/projectStore'
 import { useUiStore, type ViewPreset } from './store/uiStore'
-import { handleResult } from './store/actions'
+import { copySelection, handleResult, startPaste } from './store/actions'
 import { NumInput } from './components/NumInput'
 
 const VIEWS: { id: ViewPreset; label: string }[] = [
@@ -42,6 +42,18 @@ function PlaceBar() {
   const setPlacing = useUiStore((s) => s.setPlacing)
   const bands = useProjectStore((s) => s.project.bands)
   if (!placing) return null
+  if (placing === 'paste') {
+    return (
+      <div className="place-bar">
+        <span title="Police si zachovají výšku ode dna skříně, příčky vzdálenost od levého boku; šířka se přizpůsobí.">
+          <strong>Vložit:</strong> klikni do skříně, kam díly vložit
+        </span>
+        <button className="primary" onClick={() => setPlacing(null)}>
+          Hotovo (Esc)
+        </button>
+      </div>
+    )
+  }
   if (placing === 'drawer') {
     return (
       <div className="place-bar">
@@ -120,6 +132,8 @@ function useShortcuts() {
       const temporal = useProjectStore.temporal.getState()
       if (ctrl && key === 'z' && !e.shiftKey) temporal.undo()
       else if (ctrl && (key === 'y' || (key === 'z' && e.shiftKey))) temporal.redo()
+      else if (ctrl && key === 'c' && selection.length) copySelection()
+      else if (ctrl && key === 'v') startPaste()
       else if (ctrl && key === 'd' && selection.length) handleResult(useProjectStore.getState().duplicatePanels(selection))
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selection.length) {
         useProjectStore.getState().deletePanels(selection)

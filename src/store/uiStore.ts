@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Drawer, Panel, Vec3 } from '../model/types'
-import type { InsideKind, PlacePlan, PlacePrefs } from '../model/place'
+import type { ClipItem, InsideKind, PlacePlan, PlacePrefs } from '../model/place'
 
 const HIDDEN_KEY = 'cabinet-creator:hidden'
 
@@ -29,10 +29,20 @@ interface UiState {
   /** Live drag preview: panels being moved and the snapped offset. */
   drag: { ids: string[]; delta: Vec3 } | null
   /** Placing shelves/partitions/drawers by pointing into a cabinet. */
-  placing: InsideKind | 'drawer' | null
+  placing: InsideKind | 'drawer' | 'paste' | null
   placePrefs: PlacePrefs
   /** What a click would insert at the current pointer position. */
-  placeHover: { key: string; preview: Panel[]; label: string; plan?: PlacePlan; drawer?: Drawer } | null
+  placeHover: {
+    key: string
+    preview: Panel[]
+    label: string
+    plan?: PlacePlan
+    drawer?: Drawer
+    /** Where to paste copied parts. */
+    pastePoint?: Vec3
+  } | null
+  /** Shelves/partitions copied for pasting into another cabinet. */
+  clipboard: ClipItem[] | null
   /** Drawer stack being created or edited in the drawer dialog. */
   drawerDraft: Drawer | null
   /** Settings of the last created drawers, reused for the next ones. */
@@ -52,6 +62,7 @@ interface UiState {
   editDrawer(d: Drawer | null): void
   setDrawerPrefs(prefs: Partial<Drawer>): void
   setHidden(ids: string[], hidden: boolean): void
+  setClipboard(items: ClipItem[] | null): void
   showAll(): void
   setPlacePrefs(prefs: Partial<PlacePrefs>): void
   setPlaceHover(hover: UiState['placeHover']): void
@@ -71,6 +82,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   drawerDraft: null,
   drawerPrefs: {},
   hidden: loadHidden(),
+  clipboard: null,
 
   select(id, additive) {
     const sel = get().selection
@@ -98,6 +110,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
     set({ hidden: [...hidden], selection: hide ? get().selection.filter((id) => !hidden.has(id)) : get().selection })
   },
   showAll: () => set({ hidden: [] }),
+  setClipboard: (clipboard) => set({ clipboard }),
   setPlacePrefs: (prefs) => set({ placePrefs: { ...get().placePrefs, ...prefs } }),
   setPlaceHover(hover) {
     if ((hover?.key ?? null) !== (get().placeHover?.key ?? null)) set({ placeHover: hover })

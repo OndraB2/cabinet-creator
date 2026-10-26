@@ -14,7 +14,7 @@ import type { Panel, Project } from '../model/types'
 import { bbox, fmt, materialOf, pcenter, pmax, pmin, faceAxes } from '../model/geometry'
 import { movedProject, snapDelta } from '../model/snapping'
 import { clearGaps } from '../model/measure'
-import { planAt } from '../model/place'
+import { pasteInside, planAt } from '../model/place'
 import { buildDrawer, defaultDrawer, findCompartment } from '../model/drawers'
 import { insertBetween } from '../model/insert'
 import { useProjectStore } from '../store/projectStore'
@@ -244,6 +244,22 @@ function hoverPlace(e: ThreeEvent<PointerEvent>) {
   const at = { x: point.x, y: point.y, z: point.z }
   const project = useProjectStore.getState().project
 
+  if (ui.placing === 'paste') {
+    const r = ui.clipboard && pasteInside(project, at, ui.clipboard)
+    if (!r || typeof r === 'string') {
+      ui.setPlaceHover(null)
+      return
+    }
+    const preview = r.project.panels.filter((p) => r.newIds.includes(p.id))
+    ui.setPlaceHover({
+      key: JSON.stringify(preview.map((p) => [p.pos, p.size])),
+      preview,
+      label: `Vložit ${preview.length}×: ${sizeLabel(preview[0])}`,
+      pastePoint: at,
+    })
+    return
+  }
+
   if (ui.placing === 'drawer') {
     const refs = findCompartment(project, at)
     const taken = refs && project.drawers.some((d) => d.left === refs.left && d.below === refs.below && d.above === refs.above)
@@ -282,6 +298,12 @@ function placeAtHover() {
     // Drawers have many settings: confirm them in the dialog.
     ui.setPlacing(null)
     ui.editDrawer(hover.drawer)
+    return
+  }
+  if (hover.pastePoint && ui.clipboard) {
+    const r = useProjectStore.getState().paste(hover.pastePoint, ui.clipboard)
+    if (typeof r === 'string') ui.notify(r)
+    ui.setPlaceHover(null)
     return
   }
   if (!hover.plan) return
