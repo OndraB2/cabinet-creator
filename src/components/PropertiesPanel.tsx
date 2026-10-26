@@ -1,7 +1,10 @@
 import { useState } from 'react'
-import type { Axis, Face, Panel, Project } from '../model/types'
+import type { Axis, Drawer, Face, Panel, Project } from '../model/types'
 import { AXES, FACE_LABEL, faceAxes, fmt, materialOf } from '../model/geometry'
 import { cutPart } from '../model/cutlist'
+import { jointBetween } from '../model/joints'
+import { unitOf } from '../model/drawers'
+import { handleResult } from '../store/actions'
 import { cabinetOf, cabinetPrefix } from '../model/names'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
@@ -85,6 +88,9 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
           </strong>
         </div>
       </div>
+      {panel.doorTrim ? (
+        <p className="hint">Vpředu zkráceno o {fmt(panel.doorTrim)} mm kvůli vloženým dvířkům.</p>
+      ) : null}
       {!project.settings.deductBanding && (
         <p className="hint">Odečítání hran je v Kusovníku vypnuté – deska se nezmenšuje.</p>
       )}
@@ -219,6 +225,18 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
   )
 }
 
+/** Open or close the drawer / door leaf this part belongs to (view only). */
+function OpenToggle({ panel, kind }: { panel: Panel; kind: Drawer['kind'] }) {
+  const unit = unitOf(panel.id)
+  const open = useUiStore((s) => !!unit && s.opened.includes(unit))
+  if (!unit) return null
+  return (
+    <button onClick={() => useUiStore.getState().toggleOpen([unit])} title="Klávesa O">
+      {open ? 'Zavřít' : kind === 'doors' ? 'Otevřít křídlo' : 'Vysunout'}
+    </button>
+  )
+}
+
 /** Drawer parts are generated: show their size and let the user edit the whole drawer stack. */
 function DrawerPartProperties({ panel, project }: { panel: Panel; project: Project }) {
   const drawer = project.drawers.find((d) => d.id === panel.drawerId)
@@ -244,12 +262,13 @@ function DrawerPartProperties({ panel, project }: { panel: Panel; project: Proje
         </div>
       </div>
       <p className="hint">
-        Díl patří k šuplíkům „{drawer.name}“ ({drawer.count} ks). Rozměry se počítají z přihrádky a nastavení šuplíků
-        – přepočítají se samy, když změníš korpus.
+        {drawer.kind === 'doors' ? 'Díl patří k dvířkům' : 'Díl patří k šuplíkům'} „{drawer.name}“ ({drawer.count} ks).
+        Rozměry se počítají ze skříně a nastavení – přepočítají se samy, když změníš korpus.
       </p>
       <div className="row">
+        <OpenToggle panel={panel} kind={drawer.kind} />
         <button className="primary" onClick={() => useUiStore.getState().editDrawer(drawer)}>
-          Upravit šuplíky…
+          {drawer.kind === 'doors' ? 'Upravit dvířka…' : 'Upravit šuplíky…'}
         </button>
         <button
           className="danger"
@@ -258,10 +277,58 @@ function DrawerPartProperties({ panel, project }: { panel: Panel; project: Proje
             useUiStore.getState().setSelection([])
           }}
         >
-          Smazat šuplíky
+          {drawer.kind === 'doors' ? 'Smazat dvířka' : 'Smazat šuplíky'}
         </button>
       </div>
     </div>
+  )
+}
+
+/** Actions for exactly two selected boards: join them, swap the overlap, insert between. */
+function PairActions({ project, selection }: { project: Project; selection: string[] }) {
+  const store = useProjectStore.getState()
+  const [a, b] = selection.map((id) => project.panels.find((p) => p.id === id))
+  if (!a || !b) return null
+  const joined = !!jointBetween(project, a.id, b.id)
+  const parallel = a.thicknessAxis === b.thicknessAxis
+  return (
+    <>
+      <h3>Spoje</h3>
+      <div className="row">
+        <button
+          disabled={joined || parallel}
+          onClick={() => handleResult(store.join(a.id, b.id))}
+          title="První vybraná deska přesahuje (jde přes konec druhé)"
+        >
+          Spojit
+        </button>
+        <button disabled={!joined} onClick={() => handleResult(store.swap(a.id, b.id))} title="Prohodí, která deska přesahuje">
+          Prohodit přesah
+        </button>
+        <button
+          disabled={!parallel}
+          onClick={() => useUiStore.getState().openDialog('insert')}
+          title="Vloží polici, příčku nebo záda mezi dvě rovnoběžné desky"
+        >
+          Vložit mezi…
+        </button>
+      </div>
+      <p className="hint">
+        {parallel ? (
+          <>
+            Desky jsou rovnoběžné – <strong>Vložit mezi</strong> mezi ně přidá police nebo příčky.
+          </>
+        ) : joined ? (
+          <>
+            Desky jsou spojené – <strong>Prohodit přesah</strong> otočí, která přesahuje.
+          </>
+        ) : (
+          <>
+            <strong>Spojit</strong>: „{a.name}“ (vybraná první) přesahuje přes konec „{b.name}“.
+          </>
+        )}
+      </p>
+    </>
   )
 }
 
@@ -284,12 +351,7 @@ export function PropertiesPanel() {
           <p>
             Vybráno <strong>{selected.length}</strong> desek. Táhnutím šipek je posuneš všechny najednou.
           </p>
-          {selected.length === 2 && (
-            <p className="hint">
-              <strong>Spojit</strong>: první vybraná deska ({selected.find((p) => p.id === selection[0])?.name})
-              přesahuje přes konec druhé. <strong>Vložit mezi</strong>: funguje pro 2 rovnoběžné desky.
-            </p>
-          )}
+          {selected.length === 2 && <PairActions project={project} selection={selection} />}
         </div>
       )}
       {selected.length === 0 && (
@@ -304,12 +366,18 @@ export function PropertiesPanel() {
             <li>Klikni na desku – vpravo upravíš rozměry, materiál a hrany.</li>
             <li>Shift+klik vybere více desek.</li>
             <li>
-              Dvě kolmé desky → <strong>Spojit</strong> (první vybraná přesahuje), <strong>Prohodit přesah</strong>{' '}
-              otočí spoj.
+              <strong>O</strong> otevře/zavře vybraná dvířka a šuplíky (bez výběru všechny).
+            </li>
+            <li>
+              Dvě desky → vpravo <strong>Spojit</strong> (první vybraná přesahuje), <strong>Prohodit přesah</strong>{' '}
+              nebo <strong>Vložit mezi…</strong>
             </li>
             <li>
               <strong>+ Police</strong> / <strong>+ Příčka</strong> → klikni do přihrádky skříňky, rozměr se dopočítá
               sám.
+            </li>
+            <li>
+              <strong>+ Dvířka</strong> → klikni do skříně, dvířka ji zakryjí (1 nebo 2 křídla).
             </li>
             <li>
               <strong>+ Šuplíky</strong> → klikni do přihrádky, v dialogu nastavíš počet, výsuvy, čela a dno.

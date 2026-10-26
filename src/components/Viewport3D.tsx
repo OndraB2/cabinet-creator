@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber'
 import {
@@ -16,7 +16,17 @@ import { bbox, fmt, materialOf, pcenter, pmax, pmin, faceAxes } from '../model/g
 import { movedProject, snapDelta } from '../model/snapping'
 import { clearGaps } from '../model/measure'
 import { pasteInside, planAt } from '../model/place'
-import { buildDrawer, defaultDrawer, findCompartment } from '../model/drawers'
+import {
+  buildDrawer,
+  cabinetSpan,
+  defaultDrawer,
+  extensionShare,
+  findCompartment,
+  hingeOf,
+  sameRefs,
+  unitOf,
+} from '../model/drawers'
+import { cabinetOf } from '../model/names'
 import { insertBetween } from '../model/insert'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
@@ -456,9 +466,31 @@ function hoverPlace(e: ThreeEvent<PointerEvent>) {
     return
   }
 
+  if (ui.placing === 'doors') {
+    const pick = findCompartment(project, at)
+    if (!pick) {
+      ui.setPlaceHover(null)
+      return
+    }
+    // Doors cover the whole cabinet, unless it already has drawers: then just the compartment.
+    const hasDrawers = project.drawers.some(
+      (d) => d.kind !== 'doors' && cabinetOf(project, pick.left).some((p) => p.id === d.left),
+    )
+    const refs = hasDrawers ? pick : cabinetSpan(project, pick)
+    const doors = defaultDrawer(project, refs, ui.doorPrefs, 'doors')
+    const build = buildDrawer(project, doors)
+    if (!build || build.panels.length === 0 || project.drawers.some((d) => sameRefs(d, refs))) {
+      ui.setPlaceHover(null)
+      return
+    }
+    const label = `${build.panels.length}× dvířka ${sizeLabel(build.panels[0])}`
+    ui.setPlaceHover({ key: JSON.stringify([refs, build.panels.map((p) => [p.pos, p.size])]), preview: build.panels, label, drawer: doors, pick })
+    return
+  }
+
   if (ui.placing === 'drawer') {
     const refs = findCompartment(project, at)
-    const taken = refs && project.drawers.some((d) => d.left === refs.left && d.below === refs.below && d.above === refs.above)
+    const taken = refs && project.drawers.some((d) => sameRefs(d, refs))
     const drawer = refs && !taken ? defaultDrawer(project, refs, ui.drawerPrefs) : null
     const build = drawer && buildDrawer(project, drawer)
     if (!drawer || !build) {
@@ -493,7 +525,7 @@ function placeAtHover() {
   if (hover.drawer) {
     // Drawers have many settings: confirm them in the dialog.
     ui.setPlacing(null)
-    ui.editDrawer(hover.drawer)
+    ui.editDrawer(hover.drawer, hover.pick)
     return
   }
   if (hover.pastePoint && ui.clipboard) {
@@ -508,6 +540,40 @@ function placeAtHover() {
   ui.setPlaceHover(null)
 }
 
+/**
+ * Shows an open drawer pulled out or an open door swung 90° around its hinge. View only:
+ * the panel itself stays where it is in the project.
+ */
+function OpenTransform({
+  project,
+  panel,
+  opened,
+  children,
+}: {
+  project: Project
+  panel: Panel
+  opened: Set<string>
+  children: ReactNode
+}) {
+  const unit = panel.drawerId ? unitOf(panel.id) : null
+  const drawer = unit && opened.has(unit) ? project.drawers.find((d) => d.id === panel.drawerId) : undefined
+  if (!unit || !drawer) return <>{children}</>
+
+  if (drawer.kind === 'doors') {
+    const hinge = hingeOf(drawer, Number(unit.slice(unit.lastIndexOf('_') + 1)))
+    // Pivot on the back edge at the hinge side; the free edge swings to the front.
+    const pivot: THREE.Vector3Tuple = [hinge === 'left' ? pmin(panel, 'x') : pmax(panel, 'x'), 0, pmin(panel, 'z')]
+    return (
+      <group position={pivot} rotation={[0, hinge === 'left' ? -Math.PI / 2 : Math.PI / 2, 0]}>
+        <group position={[-pivot[0], 0, -pivot[2]]}>{children}</group>
+      </group>
+    )
+  }
+  const side = project.panels.find((p) => p.id === `${unit}_sideL`)
+  const out = (side?.size.z ?? 400) * extensionShare(drawer)
+  return <group position={[0, 0, out]}>{children}</group>
+}
+
 export function Viewport3D() {
   const project = useDisplayProject()
   const selection = useUiStore((s) => s.selection)
@@ -517,6 +583,8 @@ export function Viewport3D() {
   const placing = useUiStore((s) => s.placing)
   const hiddenIds = useUiStore((s) => s.hidden)
   const hidden = useMemo(() => new Set(hiddenIds), [hiddenIds])
+  const openedIds = useUiStore((s) => s.opened)
+  const opened = useMemo(() => new Set(openedIds), [openedIds])
 
   const onPanelClick = (panel: Panel) => (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
@@ -571,18 +639,21 @@ export function Viewport3D() {
           fadeDistance={30000}
           position={[0, -0.5, 0]}
         />
-        {project.panels.filter((p) => !hidden.has(p.id)).map((p) => (
-          <PanelMesh
-            key={p.id}
-            panel={p}
-            material={materialOf(project, p)}
-            bands={project.bands}
-            selected={selection.includes(p.id)}
-            onClick={onPanelClick(p)}
-            onPointerMove={placing ? hoverPlace : undefined}
-            onPointerOut={placing ? () => useUiStore.getState().setPlaceHover(null) : undefined}
-          />
-        ))}
+        {project.panels
+          .filter((p) => !hidden.has(p.id))
+          .map((p) => (
+            <OpenTransform key={p.id} project={project} panel={p} opened={opened}>
+              <PanelMesh
+                panel={p}
+                material={materialOf(project, p)}
+                bands={project.bands}
+                selected={selection.includes(p.id)}
+                onClick={onPanelClick(p)}
+                onPointerMove={placing ? hoverPlace : undefined}
+                onPointerOut={placing ? () => useUiStore.getState().setPlaceHover(null) : undefined}
+              />
+            </OpenTransform>
+          ))}
         <SelectionGizmo project={project} />
         <RoomView room={project.room} />
         <Measures project={project} />

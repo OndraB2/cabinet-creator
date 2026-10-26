@@ -10,7 +10,7 @@ import { centerInRoom, snapDelta, movedProject } from './snapping'
 import { clearGaps } from './measure'
 import { evalExpr } from './expr'
 import { copyInside, pasteInside, planAt, type ClipItem, type InsideKind } from './place'
-import { defaultDrawer, findCompartment } from './drawers'
+import { allUnits, cabinetSpan, defaultDrawer, extensionShare, findCompartment, hingeOf, unitOf } from './drawers'
 import { partName, renameCabinet } from './names'
 import { drawerPartName, groupParts, shortName } from './groups'
 import { duplicatePanels } from './duplicate'
@@ -420,6 +420,13 @@ describe('names follow the cabinet', () => {
     expect(partName(r, plan.a, 'příčka')).toBe('Skříňka – příčka')
   })
 
+  it('a cabinet without a prefix is not named after its drawers', () => {
+    const p0 = carcass({ shelves: 0 })
+    const p = solve({ ...p0, drawers: [defaultDrawer(p0, findCompartment(p0, vec(300, 300, 300))!)] }).project
+    expect(groupParts(p).cabinets[0].label).toBe('Skříňka 1')
+    expect(partName(p, byName(p, 'dno').id, 'police')).toBe('Police')
+  })
+
   it('drawers get the cabinet prefix too', () => {
     const p = carcass({ name: 'Kuchyň', shelves: 0 })
     const d = defaultDrawer(p, findCompartment(p, vec(300, 300, 300))!)
@@ -472,6 +479,8 @@ describe('parts list groups', () => {
       '1. bočnice',
     ])
     expect(drawerPartName('Šuplík – dno', 'Šuplík')).toBe('Dno')
+    expect(drawerPartName('Komoda – dvířka 2', 'Komoda – dvířka')).toBe('Křídlo 2')
+    expect(drawerPartName('Komoda – dvířka', 'Komoda – dvířka')).toBe('Dvířka')
   })
 })
 
@@ -623,5 +632,106 @@ describe('room', () => {
     const p0 = { ...carcass({ shelves: 0 }), room }
     const p = ok(createCarcass(p0, { ...DEFAULT_CARCASS, name: 'B', shelves: 0 }))
     expect(byName(p, 'B – bok levý').pos.x).toBe(600)
+  })
+})
+
+describe('doors', () => {
+  const build = (p0: Project, point: [number, number, number], prefs: Partial<Drawer> = {}, whole = true) => {
+    const refs = findCompartment(p0, vec(...point))!
+    const d = defaultDrawer(p0, whole ? cabinetSpan(p0, refs) : refs, prefs, 'doors')
+    return solve({ ...p0, drawers: [...p0.drawers, d] }).project
+  }
+  const doorsOf = (p: Project) => p.panels.filter((x) => x.id.endsWith('_door'))
+
+  it('two overlay leaves over the whole 800 cabinet, ignoring the shelves', () => {
+    const p = build(carcass({ name: 'Skříň', width: 800, shelves: 2, frontBandId: 'b_abs2' }), [400, 600, 300])
+    const doors = doorsOf(p)
+    expect(doors.map((x) => x.name)).toEqual(['Skříň – dvířka 1', 'Skříň – dvířka 2'])
+    // 800 − 3 (half gap each side) − 3 between → 2 × 397, height 720 − 3
+    expect(doors.map((x) => [x.size.x, x.size.y])).toEqual([
+      [397, 717],
+      [397, 717],
+    ])
+    expect(doors[1].pos.x).toBe(1.5 + 397 + 3)
+    expect(cutPart(p, doors[0])).toMatchObject({ length: 717, width: 397, cutLength: 713, cutWidth: 393 })
+    expect(doors[0].grainAxis).toBe('y')
+  })
+
+  it('one inset door in a 600 cabinet', () => {
+    const p = build(carcass({ shelves: 0 }), [300, 300, 300], { front: 'inset' })
+    const [door] = doorsOf(p)
+    // opening 564 × 684 minus 3 mm all round
+    expect([door.size.x, door.size.y, door.pos.z]).toEqual([558, 678, 560 - 18])
+  })
+
+  it('doors over just the upper compartment above drawers', () => {
+    const p0 = carcass({ shelves: 1 }) // shelf at 351..369
+    const drawers = solve({ ...p0, drawers: [defaultDrawer(p0, findCompartment(p0, vec(300, 100, 300))!)] }).project
+    const p = build(drawers, [300, 500, 300], {}, false)
+    const [door] = doorsOf(p)
+    // from the middle of the shelf (360) + 1.5 to the top 720 − 1.5
+    expect([door.pos.y, door.size.y]).toEqual([361.5, 357])
+  })
+
+  it('doors follow the carcass', () => {
+    const p = build(carcass({ name: 'Skříň', width: 800, shelves: 0 }), [400, 300, 300])
+    const wider = movedProject(p, [byName(p, 'Skříň – bok pravý').id], vec(200, 0, 0))
+    expect(doorsOf(wider).map((x) => x.size.x)).toEqual([497, 497])
+  })
+})
+
+describe('open units', () => {
+  it('parts map to their drawer or door leaf; hinges per leaf', () => {
+    expect(unitOf('d_ab12cd34_2_front')).toBe('d_ab12cd34_2')
+    expect(unitOf('d_ab12cd34_0_sideL')).toBe('d_ab12cd34_0')
+    expect(unitOf('p_12345678')).toBeNull()
+    const d = { count: 2 } as Drawer
+    expect([hingeOf(d, 0), hingeOf(d, 1)]).toEqual(['left', 'right'])
+    expect(hingeOf({ count: 1, hinge: 'right' } as Drawer, 0)).toBe('right')
+    const p0 = carcass({ shelves: 0 })
+    const p = solve({ ...p0, drawers: [defaultDrawer(p0, findCompartment(p0, vec(300, 300, 300))!)] }).project
+    expect(allUnits(p)).toHaveLength(3)
+    expect(extensionShare(p.drawers[0])).toBe(1) // full extension by default
+    expect(extensionShare({ ...p.drawers[0], fullExtension: false })).toBe(0.75)
+  })
+})
+
+describe('inset doors make room', () => {
+  const withDoors = (front: 'inset' | 'overlay') => {
+    const p0 = carcass({ shelves: 2 })
+    const refs = cabinetSpan(p0, findCompartment(p0, vec(300, 300, 300))!)
+    return solve({ ...p0, drawers: [defaultDrawer(p0, refs, { front }, 'doors')] }).project
+  }
+
+  it('shelves behind inset doors are cut back by door thickness + clearance', () => {
+    const p = withDoors('inset')
+    expect(byName(p, 'police 1').size.z).toBe(560 - 18 - 2)
+    expect(byName(p, 'police 1').doorTrim).toBe(20)
+    expect(cutPart(p, byName(p, 'police 1')).width).toBe(540)
+    // the carcass itself is untouched
+    expect(byName(p, 'dno').size.z).toBe(560)
+    // solving again does not cut twice
+    expect(byName(solve(p).project, 'police 2').size.z).toBe(540)
+  })
+
+  it('shelves grow back when the doors go or become overlay', () => {
+    const p = withDoors('inset')
+    const overlay = solve({ ...p, drawers: p.drawers.map((d) => ({ ...d, front: 'overlay' as const })) }).project
+    expect(byName(overlay, 'police 1').size.z).toBe(560)
+    expect(byName(overlay, 'police 1').doorTrim).toBeUndefined()
+    const none = solve({ ...p, drawers: [] }).project
+    expect(byName(none, 'police 2').size.z).toBe(560)
+  })
+
+  it('a shelf added later behind inset doors is cut back too', () => {
+    const p = withDoors('inset')
+    const plan = planAt(p, vec(300, 100, 300), 'shelf', { count: 1, setback: 0, bandId: undefined })!
+    const r = ok(insertBetween(p, plan.a, plan.b, plan.options))
+    const added = r.project.panels.find((x) => x.id === r.newIds[0])!
+    expect([added.size.z, added.doorTrim]).toEqual([540, 20])
+    // not joined to the generated door: it grows back when the doors go
+    expect(r.project.joints.some((j) => j.butt === added.id && j.over.startsWith('d_'))).toBe(false)
+    const none = solve({ ...r.project, drawers: [] }).project
+    expect(none.panels.find((x) => x.id === added.id)!.size.z).toBe(560)
   })
 })

@@ -24,7 +24,9 @@ const prefixOf = (name: string) => (name.includes(NAME_SEPARATOR) ? name.slice(0
 /** The cabinet's name prefix ("Skříňka" from "Skříňka – bok levý"): the most common one among its panels. */
 export function cabinetPrefix(project: Project, panelId: string): string {
   const counts = new Map<string, number>()
+  // Only carcass panels: drawer and door parts carry their own names ("Šuplík 1 – čelo").
   for (const p of cabinetOf(project, panelId)) {
+    if (p.drawerId) continue
     const prefix = prefixOf(p.name)
     if (prefix) counts.set(prefix, (counts.get(prefix) ?? 0) + 1)
   }

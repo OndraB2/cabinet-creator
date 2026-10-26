@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Toolbar } from './components/Toolbar'
 import { PartsList } from './components/PartsList'
 import { PropertiesPanel } from './components/PropertiesPanel'
@@ -9,6 +9,7 @@ import { useProjectStore } from './store/projectStore'
 import { useUiStore, type ViewPreset } from './store/uiStore'
 import { copySelection, handleResult, startPaste } from './store/actions'
 import { NumInput } from './components/NumInput'
+import { allUnits, unitOf } from './model/drawers'
 
 const VIEWS: { id: ViewPreset; label: string }[] = [
   { id: '3d', label: '3D' },
@@ -17,7 +18,19 @@ const VIEWS: { id: ViewPreset; label: string }[] = [
   { id: 'top', label: 'Shora' },
 ]
 
+/** Open/close the selected drawers and doors, or all of them when none is selected. */
+function toggleOpenSelection() {
+  const ui = useUiStore.getState()
+  const project = useProjectStore.getState().project
+  const selected = ui.selection.map(unitOf).filter((u): u is string => !!u)
+  ui.toggleOpen(selected.length ? [...new Set(selected)] : allUnits(project))
+}
+
 function ViewButtons() {
+  const project = useProjectStore((s) => s.project)
+  const units = useMemo(() => allUnits(project), [project])
+  const opened = useUiStore((s) => s.opened)
+  const anyOpen = units.some((u) => opened.includes(u))
   const view = useUiStore((s) => s.view)
   const setView = useUiStore((s) => s.setView)
   const fit = useUiStore((s) => s.fit)
@@ -31,6 +44,14 @@ function ViewButtons() {
       <button onClick={fit} title="Zobrazit celý model">
         ⤢
       </button>
+      {units.length > 0 && (
+        <button
+          onClick={() => useUiStore.getState().toggleOpen(anyOpen ? units.filter((u) => opened.includes(u)) : units)}
+          title="Otevře nebo zavře všechna dvířka a šuplíky (O = jen vybrané)"
+        >
+          {anyOpen ? 'Zavřít vše' : 'Otevřít vše'}
+        </button>
+      )}
     </div>
   )
 }
@@ -54,12 +75,18 @@ function PlaceBar() {
       </div>
     )
   }
-  if (placing === 'drawer') {
+  if (placing === 'drawer' || placing === 'doors') {
     return (
       <div className="place-bar">
-        <span title="Šuplíky vyplní přihrádku; počet, výsuvy, čela a dno nastavíš v dialogu.">
-          <strong>+ Šuplíky:</strong> klikni do přihrádky
-        </span>
+        {placing === 'drawer' ? (
+          <span title="Šuplíky vyplní přihrádku; počet, výsuvy, čela a dno nastavíš v dialogu.">
+            <strong>+ Šuplíky:</strong> klikni do přihrádky
+          </span>
+        ) : (
+          <span title="Dvířka zakryjí celou skříň (u skříně se šuplíky jen přihrádku); upravíš v dialogu.">
+            <strong>+ Dvířka:</strong> klikni do skříně
+          </span>
+        )}
         <button onClick={() => setPlacing(null)}>Zrušit (Esc)</button>
       </div>
     )
@@ -163,7 +190,8 @@ function useShortcuts() {
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selection.length) {
         useProjectStore.getState().deletePanels(selection)
         setSelection([])
-      } else if (key === 'h' && !ctrl && selection.length) ui.setHidden(selection, true)
+      } else if (key === 'o' && !ctrl) toggleOpenSelection()
+      else if (key === 'h' && !ctrl && selection.length) ui.setHidden(selection, true)
       else if (key === 'h' && !ctrl && e.shiftKey) ui.showAll()
       else return
       e.preventDefault()

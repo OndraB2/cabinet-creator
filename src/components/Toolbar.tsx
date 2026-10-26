@@ -3,7 +3,6 @@ import { useStore } from 'zustand'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { copySelection, handleResult, startPaste } from '../store/actions'
-import { jointBetween } from '../model/joints'
 import { DEFAULT_ROOM } from '../model/defaults'
 import { readProjectFile, saveProjectFile } from '../io/files'
 
@@ -37,8 +36,6 @@ export function Toolbar() {
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const two = selection.length === 2
-  const joined = two && !!jointBetween(project, selection[0], selection[1])
   const any = selection.length > 0
 
   return (
@@ -159,30 +156,12 @@ export function Toolbar() {
             >
               + Šuplíky
             </button>
-          </div>
-
-          <div className="toolbar__group">
-            <span className="toolbar__label">Spoje</span>
             <button
-              disabled={!two || joined}
-              onClick={() => handleResult(store.join(selection[0], selection[1]))}
-              title="Spojí 2 vybrané desky. První vybraná deska přesahuje (jde přes konec druhé)."
+              aria-pressed={placing === 'doors'}
+              onClick={() => setPlacing(placing === 'doors' ? null : 'doors')}
+              title="Najeď na skříň a klikni – dvířka ji zakryjí"
             >
-              Spojit
-            </button>
-            <button
-              disabled={!joined}
-              onClick={() => handleResult(store.swap(selection[0], selection[1]))}
-              title="Prohodí, která deska ve spoji přesahuje"
-            >
-              Prohodit přesah
-            </button>
-            <button
-              disabled={!two}
-              onClick={() => openDialog('insert')}
-              title="Vybere 2 rovnoběžné desky a vloží mezi ně polici, příčku nebo záda"
-            >
-              Vložit mezi…
+              + Dvířka
             </button>
           </div>
 

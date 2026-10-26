@@ -64,10 +64,16 @@ export function shortName(name: string, prefix: string): string {
   return rest ? rest[0].toUpperCase() + rest.slice(1) : name
 }
 
-/** A drawer part inside its drawer group: "Komoda – šuplík 2 – čelo" → "2. čelo". */
+/**
+ * A drawer part inside its drawer group: "Komoda – šuplík 2 – čelo" → "2. čelo";
+ * door leaves: "Komoda – dvířka 2" → "Křídlo 2", a single leaf → "Dvířka".
+ */
 export function drawerPartName(name: string, drawerName: string): string {
   if (!name.startsWith(drawerName)) return name
-  const rest = name.slice(drawerName.length) // " 2 – čelo" or " – čelo"
+  const rest = name.slice(drawerName.length) // " 2 – čelo", " – čelo", " 2" or ""
+  if (rest === '') return 'Dvířka'
+  const leaf = /^ (\d+)$/.exec(rest)
+  if (leaf) return `Křídlo ${leaf[1]}`
   const m = /^ (\d+)( – .*)$/.exec(rest)
   const role = (m ? m[2] : rest).replace(/^ – /, '')
   return m ? `${m[1]}. ${role}` : role[0].toUpperCase() + role.slice(1)

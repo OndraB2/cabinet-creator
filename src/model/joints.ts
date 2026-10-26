@@ -1,5 +1,5 @@
 import type { Joint, Panel, Project } from './types'
-import { rebuildDrawers } from './drawers'
+import { rebuildDrawers, trimForInsetDoors } from './drawers'
 import {
   AXES,
   EPS,
@@ -34,6 +34,12 @@ export function solve(input: Project): SolveResult {
   const byId = new Map(project.panels.map((p) => [p.id, p]))
 
   project.joints = project.joints.filter((j) => byId.has(j.over) && byId.has(j.butt))
+
+  // Undo the previous inset-door trims; they are recomputed at the end.
+  for (const p of project.panels) {
+    if (p.doorTrim) p.size.z += p.doorTrim
+    delete p.doorTrim
+  }
 
   // A thickness change keeps the outer face: grow away from the panels butting against it.
   for (const p of project.panels) {
@@ -83,6 +89,7 @@ export function solve(input: Project): SolveResult {
   }
 
   rebuildDrawers(project, warnings)
+  trimForInsetDoors(project)
   return { project, warnings }
 }
 

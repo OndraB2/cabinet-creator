@@ -75,26 +75,59 @@ export interface DrawerBuild {
   length: number
 }
 
+export type Refs = Pick<Drawer, 'left' | 'right' | 'below' | 'above'>
+
+/**
+ * The whole cabinet around a compartment: its outermost walls and its lowest and highest
+ * floors at that spot, ignoring shelves and partitions in between (doors over the whole cabinet).
+ */
+export function cabinetSpan(project: Project, refs: Refs): Refs {
+  const o = opening(project, refs)
+  if (!o) return refs
+  const c = { x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2, z: (o.front + o.back) / 2 }
+  const members = cabinetOf(project, refs.left).filter(usable)
+  const spans = (p: Panel, a: 'x' | 'y' | 'z') => pmin(p, a) - EPS <= c[a] && c[a] <= pmax(p, a) + EPS
+  const walls = members.filter((p) => p.thicknessAxis === 'x' && spans(p, 'y') && spans(p, 'z'))
+  const floors = members.filter((p) => p.thicknessAxis === 'y' && spans(p, 'x') && spans(p, 'z'))
+  const pick = (list: Panel[], better: (p: Panel, q: Panel) => boolean) =>
+    list.reduce<Panel | undefined>((best, p) => (!best || better(p, best) ? p : best), undefined)?.id
+  return {
+    left: pick(walls.filter((p) => pmax(p, 'x') <= c.x), (p, q) => pmin(p, 'x') < pmin(q, 'x')) ?? refs.left,
+    right: pick(walls.filter((p) => pmin(p, 'x') >= c.x), (p, q) => pmax(p, 'x') > pmax(q, 'x')) ?? refs.right,
+    below: pick(floors.filter((p) => pmax(p, 'y') <= c.y), (p, q) => pmin(p, 'y') < pmin(q, 'y')) ?? refs.below,
+    above: pick(floors.filter((p) => pmin(p, 'y') >= c.y), (p, q) => pmax(p, 'y') > pmax(q, 'y')) ?? refs.above,
+  }
+}
+
+export const sameRefs = (a: Refs, b: Refs) =>
+  a.left === b.left && a.right === b.right && a.below === b.below && a.above === b.above
+
 export function defaultDrawer(
   project: Project,
-  refs: Pick<Drawer, 'left' | 'right' | 'below' | 'above'>,
+  refs: Refs,
   prefs: Partial<Drawer> = {},
+  kind: NonNullable<Drawer['kind']> = 'drawers',
 ): Drawer {
   const left = project.panels.find((p) => p.id === refs.left)!
   const has = (id?: string) => !!id && project.materials.some((m) => m.id === id)
   const hasBand = (id?: string) => !!id && project.bands.some((b) => b.id === id)
   const thin = project.materials.find((m) => m.id === 'm_hdf') ?? project.materials.find((m) => m.thickness <= 6)
+  const base = partName(project, refs.left, kind === 'doors' ? 'dvířka' : 'šuplík')
   const name = uniqueName(
     project.drawers.map((d) => d.name),
-    partName(project, refs.left, 'šuplík'),
-    (i) => `${partName(project, refs.left, 'šuplík')} ${String.fromCharCode(64 + i)}`,
+    base,
+    (i) => `${base} ${String.fromCharCode(64 + i)}`,
   )
+  // Doors: two leaves when the opening is wider than a comfortable single door.
+  const o = opening(project, refs)
+  const leaves = o && o.x1 - o.x0 > 600 ? 2 : 1
 
   const d: Drawer = {
     id: newId('d'),
     name,
     ...refs,
-    count: 3,
+    kind,
+    count: kind === 'doors' ? leaves : 3,
     frontHeights: [],
     runner: 'ball',
     ...RUNNER_DEFAULTS.ball,
@@ -110,6 +143,7 @@ export function defaultDrawer(
     grooveInset: 7,
     ...prefs,
   }
+  if (kind === 'doors') d.count = prefs.count ?? leaves
   // Remembered choices may point to materials or bands that are gone.
   if (!has(d.frontMaterialId)) d.frontMaterialId = left.materialId
   if (!has(d.boxMaterialId)) d.boxMaterialId = left.materialId
@@ -163,6 +197,8 @@ export function buildDrawer(project: Project, d: Drawer): DrawerBuild | null {
     fy0 = o.y0 + g / 2
     fy1 = o.y1 - g / 2
   }
+  if (d.kind === 'doors') return buildDoors(d, o, { fx0, fx1, fy0, fy1 }, ft)
+
   // Explicit heights are finished front heights; a cell is a front plus one gap.
   const frontCells = cells(fy0, fy1, n, d.frontHeights.map((h) => h + g))
 
@@ -254,6 +290,33 @@ export function buildDrawer(project: Project, d: Drawer): DrawerBuild | null {
   return { panels, warnings, length }
 }
 
+/** Door leaves side by side over the front area, a gap between them. */
+function buildDoors(
+  d: Drawer,
+  o: Opening,
+  area: { fx0: number; fx1: number; fy0: number; fy1: number },
+  ft: number,
+): DrawerBuild {
+  const g = d.gap
+  const n = Math.max(1, Math.floor(d.count))
+  const warnings: string[] = []
+  const fh = area.fy1 - area.fy0 - g
+  const fw = (area.fx1 - area.fx0 - (n - 1) * g) / n
+  if (fh < 100 || fw < 100) {
+    warnings.push(`${d.name}: dvířka se do přihrádky nevejdou.`)
+    return { panels: [], warnings, length: 0 }
+  }
+  const z = d.front === 'overlay' ? o.front : o.front - ft
+  const panels = Array.from({ length: n }, (_, i) => {
+    const p = makePanel(n > 1 ? `${d.name} ${i + 1}` : d.name, d.frontMaterialId, 'z', vec(area.fx0 + i * (fw + g), area.fy0 + g / 2, z), vec(fw, fh, ft), 'y')
+    p.id = `${d.id}_${i}_door`
+    p.drawerId = d.id
+    if (d.frontBandId) for (const f of ['x-', 'x+', 'y-', 'y+'] as const) p.edges[f] = d.frontBandId
+    return p
+  })
+  return { panels, warnings, length: 0 }
+}
+
 /** Rebuild the parts of every drawer stack; stacks whose compartment is gone are dropped. */
 export function rebuildDrawers(project: Project, warnings: string[]) {
   const drawers = project.drawers ?? []
@@ -266,4 +329,58 @@ export function rebuildDrawers(project: Project, warnings: string[]) {
     return true
   })
   project.panels = [...project.panels.filter((p) => !p.drawerId), ...built]
+}
+
+/**
+ * The movable unit a generated part belongs to – one drawer (front and box) or one door
+ * leaf – as "<drawer id>_<index>". Parts have ids "<drawer id>_<index>_<role>".
+ */
+export function unitOf(partId: string): string | null {
+  const m = /^(.*_\d+)_[a-zA-Z]+$/.exec(partId)
+  return m ? m[1] : null
+}
+
+/** Units of every drawer and door leaf in the project. */
+export function allUnits(project: Project): string[] {
+  return [...new Set(project.panels.filter((p) => p.drawerId).map((p) => unitOf(p.id)).filter((u): u is string => !!u))]
+}
+
+/** Hinge side of door leaf `index` of `count`. */
+export function hingeOf(d: Drawer, index: number): 'left' | 'right' {
+  const n = Math.max(1, Math.floor(d.count))
+  if (n === 1) return d.hinge ?? 'left'
+  return index < n / 2 ? 'left' : 'right'
+}
+
+/** Space left between inset doors and the shelves behind them. */
+export const DOOR_CLEARANCE = 2
+
+/**
+ * Shelves and partitions behind inset doors are cut back at the front to make room for the
+ * door (door thickness + clearance). Stored as `doorTrim` so the next solve can undo it.
+ */
+export function trimForInsetDoors(project: Project) {
+  for (const d of project.drawers ?? []) {
+    if (d.kind !== 'doors' || d.front !== 'inset') continue
+    const o = opening({ ...project, panels: project.panels.filter(usable) }, d)
+    if (!o) continue
+    const ft = (project.materials.find((m) => m.id === d.frontMaterialId) ?? project.materials[0]).thickness
+    const limit = o.front - ft - DOOR_CLEARANCE
+    const walls = new Set([d.left, d.right, d.below, d.above])
+    const heldAtFront = new Set(project.joints.filter((j) => j.axis === 'z' && j.buttEnd === 'max').map((j) => j.butt))
+    for (const p of cabinetOf(project, d.left)) {
+      if (p.drawerId || walls.has(p.id) || p.thicknessAxis === 'z' || heldAtFront.has(p.id)) continue
+      const inside =
+        pmin(p, 'x') < o.x1 - EPS && pmax(p, 'x') > o.x0 + EPS && pmin(p, 'y') < o.y1 - EPS && pmax(p, 'y') > o.y0 + EPS
+      const cut = pmax(p, 'z') - limit
+      if (!inside || cut <= EPS || pmin(p, 'z') >= limit) continue
+      p.size.z -= cut
+      p.doorTrim = (p.doorTrim ?? 0) + cut
+    }
+  }
+}
+
+/** How far a drawer comes out when opened, as a share of its length. */
+export function extensionShare(d: Drawer): number {
+  return d.fullExtension === false ? 0.75 : 1
 }

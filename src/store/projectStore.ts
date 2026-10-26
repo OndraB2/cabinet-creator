@@ -149,6 +149,8 @@ export const useProjectStore = create<ProjectState>()(
           const { joints } = get().project
           const ends = joints.filter((j) => j.butt === id && j.axis === axis).map((j) => j.buttEnd)
           get().updatePanel(id, (p) => {
+            // The size shown is already cut back for inset doors; the stored size is before that cut.
+            if (field === 'size' && axis === 'z' && p.doorTrim) value += p.doorTrim
             if (field === 'pos') {
               p.pos[axis] = value
             } else if (ends.includes('max') && !ends.includes('min')) {

@@ -145,7 +145,7 @@ export function PartsList() {
         <GroupRow
           key={`drawer-${drawer.id}`}
           label={shortName(drawer.name, cab.prefix)}
-          detail={`${drawer.count} ks`}
+          detail={drawer.kind === 'doors' ? `${drawer.count} ${drawer.count === 1 ? 'křídlo' : 'křídla'}` : `${drawer.count} ks`}
           open={drawerOpen}
           depth={1}
           ids={panels.map((p) => p.id)}

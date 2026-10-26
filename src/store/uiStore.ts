@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Drawer, Panel, Vec3 } from '../model/types'
 import type { ClipItem, InsideKind, PlacePlan, PlacePrefs } from '../model/place'
+import type { Refs } from '../model/drawers'
 
 const HIDDEN_KEY = 'cabinet-creator:hidden'
 
@@ -29,11 +30,13 @@ interface UiState {
   /** Live drag preview: panels being moved and the snapped offset. */
   drag: { ids: string[]; delta: Vec3 } | null
   /** Placing shelves/partitions/drawers by pointing into a cabinet. */
-  placing: InsideKind | 'drawer' | 'paste' | null
+  placing: InsideKind | 'drawer' | 'doors' | 'paste' | null
   placePrefs: PlacePrefs
   /** What a click would insert at the current pointer position. */
   placeHover: {
     key: string
+    /** The compartment pointed at (doors may cover more than it). */
+    pick?: Refs
     preview: Panel[]
     label: string
     plan?: PlacePlan
@@ -41,12 +44,17 @@ interface UiState {
     /** Where to paste copied parts. */
     pastePoint?: Vec3
   } | null
+  /** Drawers and door leaves shown open (units, see unitOf). View state only. */
+  opened: string[]
   /** Shelves/partitions copied for pasting into another cabinet. */
   clipboard: ClipItem[] | null
-  /** Drawer stack being created or edited in the drawer dialog. */
+  /** Drawer stack (or doors) being created or edited in the drawer dialog. */
   drawerDraft: Drawer | null
-  /** Settings of the last created drawers, reused for the next ones. */
+  /** The compartment that was clicked when creating doors, to switch between it and the whole cabinet. */
+  drawerPick: Refs | null
+  /** Settings of the last created drawers / doors, reused for the next ones. */
   drawerPrefs: Partial<Drawer>
+  doorPrefs: Partial<Drawer>
   /** Panels hidden in the 3D view (view state only: they stay in the project and cut list). */
   hidden: string[]
 
@@ -59,10 +67,13 @@ interface UiState {
   notify(text: string, kind?: 'error' | 'info'): void
   setDrag(drag: UiState['drag']): void
   setPlacing(kind: UiState['placing']): void
-  editDrawer(d: Drawer | null): void
+  editDrawer(d: Drawer | null, pick?: Refs): void
   setDrawerPrefs(prefs: Partial<Drawer>): void
+  setDoorPrefs(prefs: Partial<Drawer>): void
   setHidden(ids: string[], hidden: boolean): void
   setClipboard(items: ClipItem[] | null): void
+  /** Open the units if any of them is closed, else close them all. */
+  toggleOpen(units: string[]): void
   showAll(): void
   setPlacePrefs(prefs: Partial<PlacePrefs>): void
   setPlaceHover(hover: UiState['placeHover']): void
@@ -80,9 +91,12 @@ export const useUiStore = create<UiState>()((set, get) => ({
   placePrefs: { count: 1, setback: 0, bandId: undefined },
   placeHover: null,
   drawerDraft: null,
+  drawerPick: null,
   drawerPrefs: {},
+  doorPrefs: {},
   hidden: loadHidden(),
   clipboard: null,
+  opened: [],
 
   select(id, additive) {
     const sel = get().selection
@@ -98,8 +112,10 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setDrag: (drag) => set({ drag }),
   setPlacing: (placing) =>
     set(placing ? { placing, placeHover: null, selection: [] } : { placing: null, placeHover: null }),
-  editDrawer: (d) => set(d ? { drawerDraft: d, dialog: 'drawer' } : { drawerDraft: null, dialog: null }),
+  editDrawer: (d, pick) =>
+    set(d ? { drawerDraft: d, drawerPick: pick ?? null, dialog: 'drawer' } : { drawerDraft: null, drawerPick: null, dialog: null }),
   setDrawerPrefs: (drawerPrefs) => set({ drawerPrefs }),
+  setDoorPrefs: (doorPrefs) => set({ doorPrefs }),
   setHidden(ids, hide) {
     const hidden = new Set(get().hidden)
     for (const id of ids) {
@@ -111,6 +127,15 @@ export const useUiStore = create<UiState>()((set, get) => ({
   },
   showAll: () => set({ hidden: [] }),
   setClipboard: (clipboard) => set({ clipboard }),
+  toggleOpen(units) {
+    const opened = new Set(get().opened)
+    const open = units.some((u) => !opened.has(u))
+    for (const u of units) {
+      if (open) opened.add(u)
+      else opened.delete(u)
+    }
+    set({ opened: [...opened] })
+  },
   setPlacePrefs: (prefs) => set({ placePrefs: { ...get().placePrefs, ...prefs } }),
   setPlaceHover(hover) {
     if ((hover?.key ?? null) !== (get().placeHover?.key ?? null)) set({ placeHover: hover })

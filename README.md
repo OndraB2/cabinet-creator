@@ -15,7 +15,15 @@ pnpm build      # statická verze do dist/
   Přiložená záda (sololit/HDF) jsou standardně o 3 mm menší od každé vnější hrany a přepočítávají se s korpusem.
 - Klik na desku = výběr, **Shift+klik** = více desek. Vpravo se upravují rozměry, poloha, materiál, hrany a léto.
   Do číselných polí jde psát i výpočet (`600-2*18`).
-- **Spojit** (2 kolmé desky): první vybraná přesahuje, druhá se zkrátí/prodlouží k její ploše.
+- **+ Dvířka**: klikni do skříně – dvířka (1 nebo 2 křídla podle šířky) zakryjí celou skříň; když skříň už má
+  šuplíky, jen přihrádku, kam klikneš (v dialogu jde přepnout). Na korpus nebo vložená, spára, hrana, materiál.
+  Za vloženými dvířky se police a příčky vpředu samy zkrátí o tloušťku dvířek + 2 mm (a zase prodlouží, když dvířka
+  zmizí nebo jsou na korpus).
+  Přepočítávají se se skříní.
+- **Otevřít/zavřít** dvířka a šuplíky (jen náhled): klávesa **O** pro vybrané (bez výběru všechny), tlačítko
+  „Otevřít vše / Zavřít vše“ v rohu 3D pohledu, nebo „Vysunout / Otevřít křídlo“ ve vlastnostech dílu. Strana pantů
+  jednokřídlých dvířek se volí v dialogu.
+- **Spojit** (2 kolmé desky, tlačítka vpravo ve vlastnostech při výběru dvou desek): první vybraná přesahuje, druhá se zkrátí/prodlouží k její ploše.
   **Prohodit přesah** otočí spoj (dno mezi boky ↔ boky na dně) a zachová vnější rozměr.
 - **+ Police / + Příčka**: nastav počet, najeď do přihrádky skříňky a klikni. Zelený náhled ukáže rozměr; díl vyplní přihrádku
   (police mezi boky/příčkami, příčka mezi dnem/policemi), vloží se doprostřed volného místa a zůstane spojený.
@@ -24,7 +32,7 @@ pnpm build      # statická verze do dist/
   zachovají výšku ode dna, příčky vzdálenost od levého boku; šířka, napojení a číslování se přizpůsobí cílové skříni.
   **Duplikovat** kopíruje celou skříň vedle, nebo díl uvnitř stejné skříně.
 - **+ Šuplíky**: klikni do přihrádky a v dialogu nastav počet, výšky čel (odshora, zbytek rovnoměrně), výsuvy
-  (kuličkové boční / spodní skryté, vůle na stranu, délka – automaticky nejdelší, co se vejde), čela (na dveře přes
+  (kuličkové boční / spodní skryté, vůle na stranu, délka – automaticky nejdelší, co se vejde, plnovýsuv ano/ne), čela (na dveře přes
   korpus / vložená, spára, hrana dokola), korpus šuplíku (materiál, o kolik nižší než čelo) a dno (přibité zespodu,
   v drážce, deska mezi stěnami). Dialog ukazuje rozměry všech dílů. Šuplíky se přepočítají se změnou korpusu;
   upravují se přes „Upravit šuplíky…“ u kteréhokoli jejich dílu.

@@ -79,7 +79,9 @@ export function insertBetween(input: Project, aId: string, bId: string, opts: In
   let r1 = Math.min(pmax(a, R), pmax(b, R))
   if (t1 - t0 < EPS || r1 - r0 < EPS) return 'Desky se vzájemně nepřekrývají.'
 
+  // Generated drawer and door parts are not obstacles: they follow the carcass, not the other way round.
   const inGap = (p: Panel) =>
+    !p.drawerId &&
     p.id !== a.id &&
     p.id !== b.id &&
     overlap(pmin(p, ax), pmax(p, ax), g0, g1) > EPS &&

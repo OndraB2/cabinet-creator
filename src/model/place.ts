@@ -107,7 +107,8 @@ export function copyInside(project: Project, ids: string[]): ClipItem[] | string
       offset: p.pos[T] - cabinetMin(project, p.id)[T],
       materialId: p.materialId,
       frontBandId: p.edges['z+'],
-      setback: wall ? Math.max(0, Math.round((pmax(wall, 'z') - pmax(p, 'z')) * 10) / 10) : 0,
+      // The door trim is not the part's own setback: the target cabinet decides that.
+      setback: wall ? Math.max(0, Math.round((pmax(wall, 'z') - pmax(p, 'z') - (p.doorTrim ?? 0)) * 10) / 10) : 0,
       grainAxis: p.grainAxis,
     })
   }
