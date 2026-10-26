@@ -17,6 +17,9 @@ pnpm build      # statická verze do dist/
   Do číselných polí jde psát i výpočet (`600-2*18`).
 - **Spojit** (2 kolmé desky): první vybraná přesahuje, druhá se zkrátí/prodlouží k její ploše.
   **Prohodit přesah** otočí spoj (dno mezi boky ↔ boky na dně) a zachová vnější rozměr.
+- **+ Police / + Příčka**: najeď do přihrádky skříňky a klikni. Zelený náhled ukáže rozměr; díl vyplní přihrádku
+  (police mezi boky/příčkami, příčka mezi dnem/policemi), vloží se doprostřed volného místa a zůstane spojený.
+  Materiál a přední hrana se převezmou z korpusu. Esc ukončí vkládání.
 - **Vložit mezi…** (2 rovnoběžné desky): police, příčky nebo záda přesně do mezery, i víc kusů rovnoměrně.
 - Spojené desky se přepočítávají: posuneš bok → dno, strop a police změní délku.
 - Šipkami se deska posouvá a přichytává k plochám ostatních desek.

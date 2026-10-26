@@ -228,7 +228,11 @@ export function PropertiesPanel() {
               otočí spoj.
             </li>
             <li>
-              Dva boky → <strong>Vložit mezi…</strong> přidá police nebo příčky přesně do mezery.
+              <strong>+ Police</strong> / <strong>+ Příčka</strong> → klikni do přihrádky skříňky, rozměr se dopočítá
+              sám.
+            </li>
+            <li>
+              Dva boky → <strong>Vložit mezi…</strong> přidá víc polic rovnoměrně najednou.
             </li>
             <li>Šipkami posuneš desku, přichytí se k plochám ostatních desek.</li>
             <li>

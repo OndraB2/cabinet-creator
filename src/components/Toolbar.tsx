@@ -31,7 +31,7 @@ function connectedTo(ids: string[]): string[] {
 export function Toolbar() {
   const project = useProjectStore((s) => s.project)
   const store = useProjectStore.getState()
-  const { selection, tab, setTab, openDialog, setSelection, notify, fit } = useUiStore()
+  const { selection, tab, setTab, openDialog, setSelection, notify, fit, placing, setPlacing } = useUiStore()
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0)
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -119,6 +119,24 @@ export function Toolbar() {
             </button>
             <button className="primary" onClick={() => openDialog('carcass')}>
               Korpus…
+            </button>
+          </div>
+
+          <div className="toolbar__group">
+            <span className="toolbar__label">Dovnitř</span>
+            <button
+              aria-pressed={placing === 'shelf'}
+              onClick={() => setPlacing(placing === 'shelf' ? null : 'shelf')}
+              title="Najeď do skříňky a klikni – police vyplní přihrádku"
+            >
+              + Police
+            </button>
+            <button
+              aria-pressed={placing === 'partition'}
+              onClick={() => setPlacing(placing === 'partition' ? null : 'partition')}
+              title="Najeď do skříňky a klikni – příčka vyplní přihrádku"
+            >
+              + Příčka
             </button>
           </div>
 

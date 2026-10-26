@@ -8,6 +8,7 @@ import { buildCutList, cutPart } from './cutlist'
 import { snapDelta, movedProject } from './snapping'
 import { clearGaps } from './measure'
 import { evalExpr } from './expr'
+import { planAt, type InsideKind } from './place'
 import { rotatePanel, vec } from './geometry'
 
 const carcass = (o: Partial<CarcassOptions> = {}): Project => {
@@ -172,6 +173,45 @@ describe('insert between', () => {
   })
 })
 
+describe('placing shelves and partitions by pointing into the cabinet', () => {
+  const place = (p: Project, point: [number, number, number], kind: InsideKind, setback = 0) => {
+    const plan = planAt(p, vec(...point), kind, { setback, bandId: undefined })
+    if (!plan) throw new Error('no compartment')
+    return ok(insertBetween(p, plan.a, plan.b, plan.options)).project
+  }
+
+  it('a partition below a shelf goes between bottom and shelf, in the middle', () => {
+    const p0 = carcass({ shelves: 1, frontBandId: 'b_abs1' }) // shelf at 351..369
+    const p = place(p0, [300, 100, 300], 'partition')
+    const part = byName(p, 'příčka')
+    expect(part.size).toEqual({ x: 18, y: 333, z: 560 })
+    expect(part.pos).toEqual({ x: 291, y: 18, z: 0 })
+    expect(part.edges['z+']).toBe('b_abs1') // front band follows the cabinet
+  })
+
+  it('a shelf in a side compartment spans to the partition and follows the carcass', () => {
+    const p1 = place(carcass({ shelves: 1 }), [300, 100, 300], 'partition')
+    const p = place(p1, [100, 100, 300], 'shelf', 10)
+    const shelf = byName(p, 'police 2')
+    expect(shelf.size).toEqual({ x: 273, y: 18, z: 550 })
+    expect(shelf.pos.y).toBe(175.5)
+    // the existing shelf moves up → partition grows; the new shelf stays at its height
+    const moved = movedProject(p, [byName(p, 'police').id], vec(0, 100, 0))
+    expect(byName(moved, 'příčka').size.y).toBe(433)
+  })
+
+  it('a shelf above an existing one fills the free space above it', () => {
+    const p = place(carcass({ shelves: 1 }), [300, 500, 300], 'shelf')
+    // free 369..702 → middle
+    expect(byName(p, 'police 2').pos.y).toBe(369 + (333 - 18) / 2)
+  })
+
+  it('outside the cabinet there is nothing to place into', () => {
+    expect(planAt(carcass(), vec(-50, 100, 300), 'shelf', { setback: 0, bandId: undefined })).toBeNull()
+    expect(planAt(carcass(), vec(300, 100, 700), 'shelf', { setback: 0, bandId: undefined })).toBeNull()
+  })
+})
+
 describe('joining free panels', () => {
   it('a corner joint pulls the butt panel onto the over panel', () => {
     const side = makePanel('bok', 'm_dtd_white', 'x', vec(0, 0, 0), vec(18, 700, 400))
@@ -250,5 +290,26 @@ describe('helpers', () => {
     expect(r.pos).toEqual({ x: 9 - 350, y: 350 - 9, z: 0 })
     expect(r.grainAxis).toBe('x')
     expect(r.edges['z+']).toBe('b_abs2')
+  })
+})
+
+describe('25 mm boards', () => {
+  it('a 25 mm carcass deducts 2×25 between the sides', () => {
+    const p = carcass({ materialId: 'm_dtd_white25', shelves: 1 })
+    expect(finished(p, 'bok levý')).toEqual([720, 560])
+    expect(finished(p, 'dno')).toEqual([560, 550])
+    expect(byName(p, 'dno').size.y).toBe(25)
+    expect(finished(p, 'police')).toEqual([560, 550])
+  })
+
+  it('older saved projects get the 25 mm materials once', async () => {
+    const { normalizeProject } = await import('../store/projectStore')
+    const old = { ...emptyProject(), version: undefined, materials: emptyProject().materials.slice(0, 2) }
+    const p = normalizeProject(old)
+    expect(p.materials.map((m) => m.thickness)).toContain(25)
+    expect(p.version).toBe(2)
+    // a current project where the user deleted them stays as it is
+    const current = normalizeProject({ ...p, materials: p.materials.filter((m) => m.thickness !== 25) })
+    expect(current.materials.map((m) => m.thickness)).not.toContain(25)
   })
 })

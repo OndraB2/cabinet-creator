@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { temporal } from 'zundo'
 import type { Axis, EdgeBand, Joint, Material, Panel, Project, Settings, Vec3 } from '../model/types'
-import { emptyProject, makePanel } from '../model/defaults'
+import { DEFAULT_MATERIALS, MATERIALS_ADDED_IN, PROJECT_VERSION, emptyProject, makePanel } from '../model/defaults'
 import { joinPanels, solve, swapJoint } from '../model/joints'
 import { insertBetween, type InsertOptions } from '../model/insert'
 import { createCarcass, nextOrigin, type CarcassOptions } from '../model/templates'
@@ -43,11 +43,19 @@ interface ProjectState {
 /** Fill in fields that older saved projects may lack. */
 export function normalizeProject(raw: Partial<Project>): Project {
   const base = emptyProject()
+  const materials = raw.materials?.length ? [...raw.materials] : base.materials
+  for (let v = (raw.version ?? 1) + 1; v <= PROJECT_VERSION; v++) {
+    for (const id of MATERIALS_ADDED_IN[v] ?? []) {
+      const m = DEFAULT_MATERIALS.find((x) => x.id === id)
+      if (m && !materials.some((x) => x.id === id)) materials.push({ ...m })
+    }
+  }
   return {
+    version: PROJECT_VERSION,
     name: raw.name ?? base.name,
     panels: raw.panels ?? [],
     joints: raw.joints ?? [],
-    materials: raw.materials?.length ? raw.materials : base.materials,
+    materials,
     bands: raw.bands ?? base.bands,
     settings: { ...base.settings, ...raw.settings },
   }

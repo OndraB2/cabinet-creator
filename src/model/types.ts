@@ -66,6 +66,8 @@ export interface Settings {
 }
 
 export interface Project {
+  /** Data version, used to add new default materials to older saved projects. */
+  version?: number
   name: string
   panels: Panel[]
   joints: Joint[]

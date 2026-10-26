@@ -15,6 +15,11 @@ export interface InsertOptions {
   setbackEnd: number
   /** Edge band for the front edge (z+), if the new panel has one. */
   frontBandId?: string
+  /**
+   * Coordinate on the new panels' thickness axis: use the free space containing it (e.g. the
+   * compartment the user pointed at) instead of the largest free space.
+   */
+  near?: number
 }
 
 export interface InsertResult {
@@ -22,20 +27,20 @@ export interface InsertResult {
   newIds: string[]
 }
 
-/** Largest sub-interval of [lo, hi] not covered by any of `blocked`. */
-function largestFree(lo: number, hi: number, blocked: [number, number][]): [number, number] {
+/** Sub-intervals of [lo, hi] not covered by any of `blocked`. */
+function freeIntervals(lo: number, hi: number, blocked: [number, number][]): [number, number][] {
   const sorted = blocked
     .map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number])
     .filter(([a, b]) => b > a)
     .sort((a, b) => a[0] - b[0])
-  let best: [number, number] = [lo, lo]
+  const free: [number, number][] = []
   let cursor = lo
   for (const [a, b] of sorted) {
-    if (a - cursor > best[1] - best[0]) best = [cursor, a]
+    if (a - cursor > EPS) free.push([cursor, a])
     cursor = Math.max(cursor, b)
   }
-  if (hi - cursor > best[1] - best[0]) best = [cursor, hi]
-  return best
+  if (hi - cursor > EPS) free.push([cursor, hi])
+  return free
 }
 
 /**
@@ -75,11 +80,18 @@ export function insertBetween(input: Project, aId: string, bId: string, opts: In
     overlap(pmin(p, R), pmax(p, R), r0, r1) > EPS &&
     overlap(pmin(p, T), pmax(p, T), t0, t1) > EPS
 
-  const [f0, f1] = largestFree(
+  const free = freeIntervals(
     t0,
     t1,
     input.panels.filter((p) => p.thicknessAxis === T && inGap(p)).map((p) => [pmin(p, T), pmax(p, T)]),
   )
+  const near = opts.near
+  const chosen =
+    near === undefined
+      ? free.sort((x, y) => y[1] - y[0] - (x[1] - x[0]))[0]
+      : free.find(([f0, f1]) => f0 - EPS <= near && near <= f1 + EPS)
+  if (!chosen) return 'Tady není volné místo.'
+  const [f0, f1] = chosen
 
   const thickness = material.thickness
   const n = Math.max(1, Math.floor(opts.count))

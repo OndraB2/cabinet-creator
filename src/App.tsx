@@ -8,6 +8,7 @@ import { Dialogs } from './components/Dialogs'
 import { useProjectStore } from './store/projectStore'
 import { useUiStore, type ViewPreset } from './store/uiStore'
 import { handleResult } from './store/actions'
+import { NumInput } from './components/NumInput'
 
 const VIEWS: { id: ViewPreset; label: string }[] = [
   { id: '3d', label: '3D' },
@@ -29,6 +30,46 @@ function ViewButtons() {
       ))}
       <button onClick={fit} title="Zobrazit celý model">
         ⤢
+      </button>
+    </div>
+  )
+}
+
+function PlaceBar() {
+  const placing = useUiStore((s) => s.placing)
+  const prefs = useUiStore((s) => s.placePrefs)
+  const setPrefs = useUiStore((s) => s.setPlacePrefs)
+  const setPlacing = useUiStore((s) => s.setPlacing)
+  const bands = useProjectStore((s) => s.project.bands)
+  if (!placing) return null
+  return (
+    <div className="place-bar">
+      <span title="Rozměr se vezme z přihrádky, díl se vloží doprostřed volného místa.">
+        <strong>{placing === 'shelf' ? '+ Police' : '+ Příčka'}:</strong> klikni do přihrádky
+      </span>
+      <label>
+        Zkrátit vpředu o
+        <NumInput value={prefs.setback} min={0} onCommit={(setback) => setPrefs({ setback })} />
+      </label>
+      <label>
+        Přední hrana
+        <select
+          value={prefs.bandId === undefined ? 'inherit' : (prefs.bandId ?? '')}
+          onChange={(e) =>
+            setPrefs({ bandId: e.target.value === 'inherit' ? undefined : e.target.value || null })
+          }
+        >
+          <option value="inherit">jako korpus</option>
+          <option value="">bez hrany</option>
+          {bands.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button className="primary" onClick={() => setPlacing(null)}>
+        Hotovo (Esc)
       </button>
     </div>
   )
@@ -64,8 +105,10 @@ function useShortcuts() {
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selection.length) {
         useProjectStore.getState().deletePanels(selection)
         setSelection([])
-      } else if (e.key === 'Escape') setSelection([])
-      else return
+      } else if (e.key === 'Escape') {
+        if (useUiStore.getState().placing) useUiStore.getState().setPlacing(null)
+        else setSelection([])
+      } else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
@@ -86,6 +129,7 @@ export default function App() {
           <div className="viewport">
             <Viewport3D />
             <ViewButtons />
+            <PlaceBar />
           </div>
           <PropertiesPanel />
         </main>

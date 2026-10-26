@@ -11,6 +11,8 @@ interface Props {
   bands: EdgeBand[]
   selected: boolean
   onClick: (e: ThreeEvent<MouseEvent>) => void
+  onPointerMove?: (e: ThreeEvent<PointerEvent>) => void
+  onPointerOut?: (e: ThreeEvent<PointerEvent>) => void
 }
 
 /** Thin slab inside a banded edge face, so edge banding is visible in the model. */
@@ -54,7 +56,7 @@ function useGrainLines(panel: Panel, show: boolean) {
   }, [panel, show])
 }
 
-export function PanelMesh({ panel, material, bands, selected, onClick }: Props) {
+export function PanelMesh({ panel, material, bands, selected, onClick, onPointerMove, onPointerOut }: Props) {
   const center: [number, number, number] = [
     panel.pos.x + panel.size.x / 2,
     panel.pos.y + panel.size.y / 2,
@@ -68,7 +70,7 @@ export function PanelMesh({ panel, material, bands, selected, onClick }: Props) 
 
   return (
     <group position={center}>
-      <mesh onClick={onClick} userData={{ panelId: panel.id }}>
+      <mesh onClick={onClick} onPointerMove={onPointerMove} onPointerOut={onPointerOut}>
         <boxGeometry args={[panel.size.x, panel.size.y, panel.size.z]} />
         <meshStandardMaterial color={color} roughness={0.85} polygonOffset polygonOffsetFactor={1} />
         <Edges color={selected ? '#1f5fd6' : '#3a3a3a'} lineWidth={selected ? 2 : 1} />

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import type { Vec3 } from '../model/types'
+import type { Panel, Vec3 } from '../model/types'
+import type { InsideKind, PlacePlan, PlacePrefs } from '../model/place'
 
 export type ViewPreset = '3d' | 'front' | 'side' | 'top'
 export type Dialog = null | 'carcass' | 'insert' | 'materials'
@@ -15,6 +16,11 @@ interface UiState {
   toast: { text: string; kind: 'error' | 'info'; id: number } | null
   /** Live drag preview: panels being moved and the snapped offset. */
   drag: { ids: string[]; delta: Vec3 } | null
+  /** Placing shelves/partitions by pointing into a cabinet. */
+  placing: InsideKind | null
+  placePrefs: PlacePrefs
+  /** What a click would insert at the current pointer position. */
+  placeHover: { plan: PlacePlan; preview: Panel[]; key: string } | null
 
   select(id: string, additive: boolean): void
   setSelection(ids: string[]): void
@@ -24,6 +30,9 @@ interface UiState {
   openDialog(d: Dialog): void
   notify(text: string, kind?: 'error' | 'info'): void
   setDrag(drag: UiState['drag']): void
+  setPlacing(kind: InsideKind | null): void
+  setPlacePrefs(prefs: Partial<PlacePrefs>): void
+  setPlaceHover(hover: UiState['placeHover']): void
 }
 
 export const useUiStore = create<UiState>()((set, get) => ({
@@ -34,6 +43,9 @@ export const useUiStore = create<UiState>()((set, get) => ({
   dialog: null,
   toast: null,
   drag: null,
+  placing: null,
+  placePrefs: { setback: 0, bandId: undefined },
+  placeHover: null,
 
   select(id, additive) {
     const sel = get().selection
@@ -47,4 +59,10 @@ export const useUiStore = create<UiState>()((set, get) => ({
   openDialog: (dialog) => set({ dialog }),
   notify: (text, kind = 'error') => set({ toast: { text, kind, id: Date.now() } }),
   setDrag: (drag) => set({ drag }),
+  setPlacing: (placing) =>
+    set(placing ? { placing, placeHover: null, selection: [] } : { placing: null, placeHover: null }),
+  setPlacePrefs: (prefs) => set({ placePrefs: { ...get().placePrefs, ...prefs } }),
+  setPlaceHover(hover) {
+    if ((hover?.key ?? null) !== (get().placeHover?.key ?? null)) set({ placeHover: hover })
+  },
 }))

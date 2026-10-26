@@ -14,6 +14,8 @@ import type { Panel, Project } from '../model/types'
 import { bbox, fmt, materialOf, pcenter, pmax, pmin, faceAxes } from '../model/geometry'
 import { movedProject, snapDelta } from '../model/snapping'
 import { clearGaps } from '../model/measure'
+import { planAt } from '../model/place'
+import { insertBetween } from '../model/insert'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { PanelMesh } from './PanelMesh'
@@ -203,21 +205,78 @@ function Measures({ project }: { project: Project }) {
   )
 }
 
+/** Ghost of the shelf/partition a click would insert. The label stays mounted (see Measures). */
+function PlacePreview() {
+  const hover = useUiStore((s) => s.placeHover)
+  const panel = hover?.preview[0]
+  const center: THREE.Vector3Tuple = panel
+    ? [pcenter(panel, 'x'), pcenter(panel, 'y'), pcenter(panel, 'z')]
+    : [0, 0, 0]
+  const [u, v] = panel ? faceAxes(panel) : (['x', 'z'] as const)
+  return (
+    <>
+      {panel && (
+        <mesh position={center} raycast={() => null}>
+          <boxGeometry args={[panel.size.x, panel.size.y, panel.size.z]} />
+          <meshBasicMaterial color="#2f9e44" transparent opacity={0.45} depthWrite={false} />
+        </mesh>
+      )}
+      <Html position={center} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none', display: panel ? undefined : 'none' }}>
+        <div className="dim-label dim-label--place">
+          {panel ? `${hover!.plan.options.name}: ${fmt(panel.size[u])} × ${fmt(panel.size[v])}` : ''}
+        </div>
+      </Html>
+    </>
+  )
+}
+
+/** Work out what would be inserted where the pointer is. */
+function hoverPlace(e: ThreeEvent<PointerEvent>) {
+  const ui = useUiStore.getState()
+  if (!ui.placing) return
+  e.stopPropagation()
+  // Step just off the hovered face so the point lies in the space in front of it.
+  const point = e.point.clone()
+  if (e.face) point.addScaledVector(e.face.normal, 0.5)
+  const project = useProjectStore.getState().project
+  const plan = planAt(project, { x: point.x, y: point.y, z: point.z }, ui.placing, ui.placePrefs)
+  const result = plan && insertBetween(project, plan.a, plan.b, plan.options)
+  if (!plan || !result || typeof result === 'string') {
+    ui.setPlaceHover(null)
+    return
+  }
+  const preview = result.project.panels.filter((p) => result.newIds.includes(p.id))
+  const key = JSON.stringify([plan.a, plan.b, preview.map((p) => [p.pos, p.size])])
+  ui.setPlaceHover({ plan, preview, key })
+}
+
+function placeAtHover() {
+  const ui = useUiStore.getState()
+  const hover = ui.placeHover
+  if (!hover) return
+  const r = useProjectStore.getState().insertBetween(hover.plan.a, hover.plan.b, hover.plan.options)
+  if (typeof r === 'string') ui.notify(r)
+  ui.setPlaceHover(null)
+}
+
 export function Viewport3D() {
   const project = useDisplayProject()
   const selection = useUiStore((s) => s.selection)
   const view = useUiStore((s) => s.view)
   const down = useRef({ x: 0, y: 0 })
 
+  const placing = useUiStore((s) => s.placing)
+
   const onPanelClick = (panel: Panel) => (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
     if (e.delta > 4 || recentlyDragged()) return
-    useUiStore.getState().select(panel.id, e.shiftKey || e.ctrlKey || e.metaKey)
+    if (useUiStore.getState().placing) placeAtHover()
+    else useUiStore.getState().select(panel.id, e.shiftKey || e.ctrlKey || e.metaKey)
   }
 
   return (
     <div
-      className="viewport-canvas"
+      className={placing ? 'viewport-canvas viewport-canvas--placing' : 'viewport-canvas'}
       onPointerDown={(e) => {
         down.current = { x: e.clientX, y: e.clientY }
       }}
@@ -225,7 +284,7 @@ export function Viewport3D() {
       <Canvas
         onPointerMissed={(e) => {
           const moved = Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y)
-          if (moved > 4 || recentlyDragged()) return
+          if (moved > 4 || recentlyDragged() || useUiStore.getState().placing) return
           useUiStore.getState().setSelection([])
         }}
       >
@@ -257,10 +316,13 @@ export function Viewport3D() {
             bands={project.bands}
             selected={selection.includes(p.id)}
             onClick={onPanelClick(p)}
+            onPointerMove={placing ? hoverPlace : undefined}
+            onPointerOut={placing ? () => useUiStore.getState().setPlaceHover(null) : undefined}
           />
         ))}
         <SelectionGizmo project={project} />
         <Measures project={project} />
+        <PlacePreview />
       </Canvas>
     </div>
   )
