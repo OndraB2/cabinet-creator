@@ -1,0 +1,27 @@
+# Cabinet Creator
+
+3D návrhář skříněk a nábytku z deskového materiálu s kusovníkem pro nářez.
+
+```bash
+pnpm install
+pnpm dev        # http://localhost:5173
+pnpm test       # testy výpočtů (spoje, kusovník)
+pnpm build      # statická verze do dist/
+```
+
+## Ovládání
+
+- **Korpus…** vytvoří skříňku z vnějších rozměrů (dno/strop mezi boky nebo přes boky, záda, police).
+  Přiložená záda (sololit/HDF) jsou standardně o 3 mm menší od každé vnější hrany a přepočítávají se s korpusem.
+- Klik na desku = výběr, **Shift+klik** = více desek. Vpravo se upravují rozměry, poloha, materiál, hrany a léto.
+  Do číselných polí jde psát i výpočet (`600-2*18`).
+- **Spojit** (2 kolmé desky): první vybraná přesahuje, druhá se zkrátí/prodlouží k její ploše.
+  **Prohodit přesah** otočí spoj (dno mezi boky ↔ boky na dně) a zachová vnější rozměr.
+- **Vložit mezi…** (2 rovnoběžné desky): police, příčky nebo záda přesně do mezery, i víc kusů rovnoměrně.
+- Spojené desky se přepočítávají: posuneš bok → dno, strop a police změní délku.
+- Šipkami se deska posouvá a přichytává k plochám ostatních desek.
+- Záložka **Kusovník**: rozměry pro nářez (délka po létě, odečet ABS hrany), seskupené stejné díly,
+  m² materiálu a metry hran. Export do CSV (Excel) a tisk/PDF.
+- Projekt se průběžně ukládá v prohlížeči; **Uložit/Otevřít** pracuje se souborem `.cabinet.json`.
+
+Všechny rozměry jsou v mm. Osy: X = šířka, Y = výška, Z = hloubka (+Z = předek).
