@@ -37,6 +37,7 @@ function ViewButtons() {
   const view = useUiStore((s) => s.view)
   const setView = useUiStore((s) => s.setView)
   const fit = useUiStore((s) => s.fit)
+  const textures = useUiStore((s) => s.textures)
   return (
     <div className="view-buttons">
       {VIEWS.map((v) => (
@@ -46,6 +47,13 @@ function ViewButtons() {
       ))}
       <button onClick={fit} title="Zobrazit celý model">
         ⤢
+      </button>
+      <button
+        aria-pressed={textures}
+        onClick={() => useUiStore.getState().setTextures(!textures)}
+        title="Dřevo a kámen podle dekoru (vypnuto = jen barvy)"
+      >
+        Textury
       </button>
       {units.length > 0 && (
         <button

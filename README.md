@@ -33,8 +33,10 @@ pnpm build      # statická verze do dist/
   **Duplikovat** kopíruje celou skříň vedle, nebo díl uvnitř stejné skříně.
 - **+ Šuplíky**: klikni do přihrádky a v dialogu nastav počet, výšky čel (odshora, zbytek rovnoměrně), výsuvy
   (kuličkové boční / spodní skryté, vůle na stranu, délka – automaticky nejdelší, co se vejde, plnovýsuv ano/ne), čela (na dveře přes
-  korpus / vložená, spára, hrana dokola), korpus šuplíku (materiál, o kolik nižší než čelo) a dno (přibité zespodu,
-  v drážce, deska mezi stěnami). Dialog ukazuje rozměry všech dílů. Šuplíky se přepočítají se změnou korpusu;
+  korpus / vložená, spára, hrana dokola), korpus šuplíku (materiál, o kolik nižší než čelo, mezera pod dnem šuplíku –
+  prázdné = na střed) a dno (přibité zespodu,
+  v drážce, deska mezi stěnami – u drážky a desky mezi stěnami i přesah pod dno: přesahují bočnice, volitelně i přední stěna; zadní stěna stojí na
+  dně a dno pod ní vede až k její vnější ploše). Dialog ukazuje rozměry všech dílů. Šuplíky se přepočítají se změnou korpusu;
   upravují se přes „Upravit šuplíky…“ u kteréhokoli jejich dílu.
 - **Vložit mezi…** (2 rovnoběžné desky): police, příčky nebo záda přesně do mezery, i víc kusů rovnoměrně.
 - Spojené desky se přepočítávají: posuneš bok → dno, strop a police změní délku.
@@ -59,6 +61,10 @@ pnpm build      # statická verze do dist/
 - Kód sortimentu v okně **Materiály** se vyhledává v ceníku Demos podle kódu nebo názvu (např. „h3734 18“),
   ukáže název, cenu po slevě a upozorní na jinou tloušťku. Nový ceník: stáhnout export z Demosu a spustit
   `pnpm catalog:demos "Export ceníku.csv"` (přepíše `src/data/demos-catalog.json`).
+- **Vzhled desek**: výběr dekoru z ceníku nastaví i vzhled (dřevo / kámen a beton / jednobarevná) a barvu podle
+  názvu – dřevina, barva, „světlý“, „tm.“, písmeno kódu Egger (H dřevo, U/W jednobarevná, F kámen). Textury se
+  generují (ne fotky dekorů), dřevo běží po létě dílu. Ručně se dá změnit ve sloupci **Vzhled**; tlačítko
+  **Textury** v náhledu je vypne (jen barvy).
 - Projekt se průběžně ukládá v prohlížeči; **Uložit/Otevřít** pracuje se souborem `.cabinet.json`.
 
 Všechny rozměry jsou v mm. Osy: X = šířka, Y = výška, Z = hloubka (+Z = předek).

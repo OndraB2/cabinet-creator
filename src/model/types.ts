@@ -16,6 +16,8 @@ export interface Material {
   color: string
   /** Supplier's product code (e.g. Demos "kód sortimentu"), for ordering exports. */
   code?: string
+  /** Surface drawn in the 3D view; missing = wood with grain, else plain (see lookOf). */
+  look?: 'plain' | 'wood' | 'stone'
 }
 
 export interface EdgeBand {
@@ -100,6 +102,8 @@ export interface Drawer {
   fullExtension?: boolean
   /** Box height = front height − this. */
   heightReduction: number
+  /** Space under the box, above the floor of its space (carcass bottom or the gap below); missing = centred. */
+  boxGap?: number
   front: 'overlay' | 'inset'
   /** Gap between fronts (and around inset fronts). */
   gap: number
@@ -112,6 +116,16 @@ export interface Drawer {
   bottomMaterialId: string
   /** How far a grooved bottom reaches into the groove on each side. */
   grooveInset: number
+  /**
+   * Bottom in a groove or between the walls: how far the sides and walls reach below it.
+   * Missing = the default of that bottom (see bottomRaiseOf).
+   */
+  bottomRaise?: number
+  /**
+   * With a raised bottom: whether the front wall reaches below it like the sides, or stands on
+   * it like the back wall always does (the bottom runs under it). Missing = 'sidesFront'.
+   */
+  overhang?: 'sides' | 'sidesFront'
 }
 
 /**

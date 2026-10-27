@@ -365,7 +365,71 @@ describe('drawers', () => {
     const side = part(p, 'Šuplík 1 – bočnice')
     expect([side.length, side.width]).toEqual([500, 297.5])
     const bottom = part(p, 'Šuplík 1 – dno')
-    expect([bottom.length, bottom.width]).toEqual([518 + 14, 464 + 14])
+    // in the side and front grooves; at the back under the back wall, which stands on it
+    expect([bottom.length, bottom.width]).toEqual([518 + 14, 500 - 18 + 7])
+  })
+
+  it('sides reach below a grooved or inside bottom by the set amount', () => {
+    const lift = (d: Partial<Drawer>) => {
+      const p = withDrawers({}, { count: 1, ...d })
+      return byName(p, 'Šuplík – dno').pos.y - byName(p, 'Šuplík – bočnice').pos.y
+    }
+    // defaults: 10 in a groove, flush between the walls
+    expect(lift({ bottom: 'groove' })).toBe(10)
+    expect(lift({ bottom: 'inside' })).toBe(0)
+    expect(lift({ bottom: 'groove', bottomRaise: 14 })).toBe(14)
+    expect(lift({ bottom: 'inside', bottomRaise: 25 })).toBe(25)
+    // nailed underneath: no lift, whatever is set
+    expect(lift({ bottom: 'under', bottomRaise: 25 })).toBe(-3)
+  })
+
+  it('space under the box: centred unless set', () => {
+    const lowest = (d: Partial<Drawer>) => {
+      const p = withDrawers({}, { count: 1, ...d })
+      // the bottom is nailed underneath: the lowest drawer's is the lowest part
+      return Math.min(...p.panels.filter((x) => x.name.endsWith('– dno') && x.drawerId).map((x) => x.pos.y))
+    }
+    // opening 18…702, box 717 − 40 = 677 high: centred 3.5 above the carcass bottom
+    expect(lowest({})).toBe(18 + 3.5)
+    expect(lowest({ boxGap: 12 })).toBe(18 + 12)
+    expect(lowest({ boxGap: 0 })).toBe(18)
+    // inset fronts: the lowest cell starts half a gap above the carcass bottom; the space under
+    // the box still counts from the carcass bottom
+    expect(lowest({ front: 'inset', boxGap: 27.5 })).toBe(18 + 27.5)
+    expect(lowest({ front: 'inset', boxGap: 27.5, count: 2 })).toBe(18 + 27.5)
+    // a raised bottom: the space counts to the underside of the drawer's bottom, the sides reach lower
+    const p = withDrawers({}, { count: 1, front: 'inset', bottom: 'groove', bottomRaise: 10, boxGap: 27.5 })
+    expect(byName(p, 'Šuplík – dno').pos.y).toBe(18 + 27.5)
+    expect(byName(p, 'Šuplík – bočnice').pos.y).toBe(18 + 17.5)
+    // the sides never go below the floor: then the space under the bottom is the overhang
+    const q = withDrawers({}, { count: 1, bottom: 'groove', bottomRaise: 10, boxGap: 4 })
+    expect(byName(q, 'Šuplík – bočnice').pos.y).toBe(18)
+    expect(byName(q, 'Šuplík – dno').pos.y).toBe(28)
+  })
+
+  it('back wall stands on a raised bottom; the front wall too when only the sides reach down', () => {
+    const box = (d: Partial<Drawer>) => {
+      const p = withDrawers({}, { count: 1, bottom: 'inside', bottomRaise: 20, ...d })
+      const [side, front, back, bottom] = ['bočnice', 'přední stěna', 'zadní stěna', 'dno'].map((n) => byName(p, `Šuplík – ${n}`))
+      return { side, front, back, bottom }
+    }
+    const a = box({})
+    // sides and front reach 20 below the bottom; the back stands on it (20 + 3 higher, as much shorter)
+    expect(a.front.pos.y).toBe(a.side.pos.y)
+    expect(a.back.pos.y).toBe(a.side.pos.y + 23)
+    expect(a.back.size.y).toBe(a.side.size.y - 23)
+    // the bottom runs from the back wall's outer face to the front wall's inner face
+    expect(a.bottom.pos.z).toBe(a.back.pos.z)
+    expect(a.bottom.pos.z + a.bottom.size.z).toBe(a.front.pos.z)
+
+    const b = box({ overhang: 'sides' })
+    expect(b.front.pos.y).toBe(b.side.pos.y + 23)
+    expect(b.bottom.pos.z + b.bottom.size.z).toBe(b.front.pos.z + b.front.size.z)
+
+    // no lift: everything flush as before, the bottom between all four walls
+    const c = box({ bottomRaise: 0 })
+    expect([c.front.pos.y, c.back.pos.y]).toEqual([c.side.pos.y, c.side.pos.y])
+    expect(c.bottom.pos.z).toBe(c.back.pos.z + c.back.size.z)
   })
 
   it('box band goes on the top edges only, not on the front edges of the sides', () => {
@@ -837,5 +901,29 @@ describe('tape measure', () => {
     const hit = roomHit({ x: 1500, y: 1000, z: 5000 }, { x: 0, y: 0, z: -1 }, room)
     expect(hit).toEqual({ point: { x: 1500, y: 1000, z: 0 }, normal: 'z' })
     expect(roomHit({ x: 1500, y: 1000, z: 5000 }, { x: 0, y: 0, z: -1 }, { ...room, enabled: false })).toBeNull()
+  })
+})
+
+describe('decor look from the price list name', () => {
+  it('kind from species, material or Egger code letter; colour from the words', async () => {
+    const { decorLook } = await import('./decor')
+    const lum = (c: string) => [1, 3, 5].reduce((s, i) => s + parseInt(c.slice(i, i + 2), 16), 0)
+    const walnut = decorLook('DTDL H3734 ST9 Ořech Dijon přírodní 2800/2070/12')!
+    expect(walnut.look).toBe('wood')
+    expect(decorLook('DTDL H1277 ST9 Akácie Lakeland světlá 2800/2070/12')!.look).toBe('wood')
+    expect(decorLook('MDFL K012 SU Pearl Artisan Beech 2800/2070/8')!.look).toBe('wood')
+    expect(decorLook('DTDL U156 ST9 Pískově béžová 2800/2070/12')!.look).toBe('plain')
+    const white = decorLook('DTDL W980 SM Platinově bílá 2800/2070/22')!
+    expect(white.look).toBe('plain')
+    expect(lum(white.color)).toBeGreaterThan(3 * 225)
+    const concrete = decorLook('HPDB F187 ST9 Beton Chicago tm.šedý š.45')!
+    expect(concrete.look).toBe('stone')
+    // "tm." darkens: dark grey concrete is darker than plain concrete grey
+    expect(lum(concrete.color)).toBeLessThan(lum('#9b9893'))
+    // a grey oak is greyer than a natural one, a light one lighter
+    const oak = decorLook('DTDL H1145 ST10 Dub Bardolino přírodní')!.color
+    expect(lum(decorLook('DTDL H1176 ST37 Dub Halifax bílý')!.color)).toBeGreaterThan(lum(oak))
+    expect(lum(decorLook('DTDL H3133 ST12 Dub Davos tmavý')!.color)).toBeLessThan(lum(oak))
+    expect(decorLook('DTDL 5529 SN Oregon 2800/2070/38')).toBeNull()
   })
 })

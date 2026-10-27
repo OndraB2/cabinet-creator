@@ -13,8 +13,10 @@ export const RUNNER_DEFAULTS: Record<Drawer['runner'], { sideClearance: number; 
   under: { sideClearance: 5, heightReduction: 40 },
 }
 
-/** Height of a grooved bottom above the lower edge of the box (for the model only). */
-const GROOVE_HEIGHT = 10
+/** How far the box sides reach below a bottom in a groove / between the walls, unless set. */
+const DEFAULT_RAISE: Record<Drawer['bottom'], number> = { under: 0, groove: 10, inside: 0 }
+
+export const bottomRaiseOf = (d: Drawer) => (d.bottom === 'under' ? 0 : (d.bottomRaise ?? DEFAULT_RAISE[d.bottom]))
 
 export interface Opening {
   left: Panel
@@ -244,45 +246,86 @@ export function buildDrawer(project: Project, d: Drawer): DrawerBuild | null {
     // The box sits in the part of the opening behind its front.
     const s0 = Math.max(c0, o.y0)
     const s1 = Math.min(c1, o.y1)
+    // The space under the box is measured from the compartment floor for the lowest drawer
+    // (its cell starts half a gap above it with inset fronts), else from the gap between fronts,
+    // up to the underside of the drawer's bottom; sides reaching below it start that much lower.
+    const floor = c0 < o.y0 + g + EPS ? o.y0 : s0
+    const under = d.bottom === 'under'
+    let start = s0
+    if (d.boxGap !== undefined) {
+      start = floor + d.boxGap - bottomRaiseOf(d)
+      if (start < floor - EPS) {
+        start = floor
+        warnings.push(
+          `${d.name} ${i + 1}: bočnice by zasáhly pod dno korpusu – mezera pod dnem šuplíku je jen ${fmt(bottomRaiseOf(d))} mm.`,
+        )
+      }
+    }
     let bh = fh - d.heightReduction
-    if (bh > s1 - s0 - 5) {
-      bh = s1 - s0 - 5
+    const room = d.boxGap === undefined ? s1 - s0 - 5 : s1 - start - 5
+    if (bh > room) {
+      bh = room
       warnings.push(`${d.name} ${i + 1}: korpus šuplíku zmenšen na ${fmt(bh)} mm, jinak by se nevešel.`)
     }
     if (bh < 40) {
       warnings.push(`${d.name} ${i + 1}: na korpus šuplíku nezbývá výška.`)
       return
     }
-    const by0 = s0 + (s1 - s0 - bh) / 2
-    const under = d.bottom === 'under'
+    const by0 = d.boxGap === undefined ? s0 + (s1 - s0 - bh) / 2 : start
     const wy0 = under ? by0 + bt : by0
     const wh = under ? bh - bt : bh
+
+    let raise = bottomRaiseOf(d)
+    if (raise + bt > bh) {
+      raise = Math.max(0, bh - bt)
+      warnings.push(`${d.name} ${i + 1}: dno by bylo nad korpusem šuplíku, zvednuto jen o ${fmt(raise)} mm.`)
+    }
+    // Under a raised bottom only the sides (and the front wall if chosen) reach down; the back
+    // wall – and the front one otherwise – stands on the bottom, which runs under it.
+    const raised = !under && raise > 0
+    const frontDown = !raised || (d.overhang ?? 'sidesFront') === 'sidesFront'
+    const backDown = !raised
+    const onBottom = by0 + raise + bt
+    const wallY = (down: boolean): [number, number] => (down ? [wy0, wh] : [onBottom, by0 + bh - onBottom])
+    const [fy, fh2] = wallY(frontDown)
+    const [ky, kh] = wallY(backDown)
 
     const sides = [
       part(i, 'sideL', 'bočnice', d.boxMaterialId, 'x', vec(bx0, wy0, bz0), vec(st, wh, length), 'z'),
       part(i, 'sideR', 'bočnice', d.boxMaterialId, 'x', vec(bx0 + bw - st, wy0, bz0), vec(st, wh, length), 'z'),
     ]
     const walls = [
-      part(i, 'wallF', 'přední stěna', d.boxMaterialId, 'z', vec(bx0 + st, wy0, bz0 + length - st), vec(bw - 2 * st, wh, st), 'x'),
-      part(i, 'wallB', 'zadní stěna', d.boxMaterialId, 'z', vec(bx0 + st, wy0, bz0), vec(bw - 2 * st, wh, st), 'x'),
+      part(i, 'wallF', 'přední stěna', d.boxMaterialId, 'z', vec(bx0 + st, fy, bz0 + length - st), vec(bw - 2 * st, fh2, st), 'x'),
+      part(i, 'wallB', 'zadní stěna', d.boxMaterialId, 'z', vec(bx0 + st, ky, bz0), vec(bw - 2 * st, kh, st), 'x'),
     ]
     // Only the top edges: the front edges of the sides are covered by the front.
     if (d.boxBandId) for (const p of [...sides, ...walls]) p.edges['y+'] = d.boxBandId
 
+    // Along the depth the bottom ends at a wall reaching down (or in its groove), else under the wall's outer face.
+    const ins = d.bottom === 'groove' ? d.grooveInset : 0
+    const z0 = backDown ? bz0 + st - ins : bz0
+    const z1 = frontDown ? bz0 + length - st + ins : bz0 + length
     if (d.bottom === 'under') {
       part(i, 'bottom', 'dno', d.bottomMaterialId, 'y', vec(bx0, by0, bz0), vec(bw, bt, length))
     } else if (d.bottom === 'inside') {
-      part(i, 'bottom', 'dno', d.bottomMaterialId, 'y', vec(bx0 + st, by0, bz0 + st), vec(bw - 2 * st, bt, length - 2 * st))
-    } else {
-      const ins = d.grooveInset
       part(
         i,
         'bottom',
         'dno',
         d.bottomMaterialId,
         'y',
-        vec(bx0 + st - ins, by0 + GROOVE_HEIGHT, bz0 + st - ins),
-        vec(bw - 2 * st + 2 * ins, bt, length - 2 * st + 2 * ins),
+        vec(bx0 + st, by0 + raise, z0),
+        vec(bw - 2 * st, bt, z1 - z0),
+      )
+    } else {
+      part(
+        i,
+        'bottom',
+        'dno',
+        d.bottomMaterialId,
+        'y',
+        vec(bx0 + st - ins, by0 + raise, z0),
+        vec(bw - 2 * st + 2 * ins, bt, z1 - z0),
       )
     }
   })

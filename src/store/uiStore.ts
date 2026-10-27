@@ -68,6 +68,8 @@ interface UiState {
   hidden: string[]
   /** Tape measure tool: axis locked with X/Y/Z (null = automatic) and the finished measurements. */
   measuring: boolean
+  /** Wood and stone textures on the boards (off = flat colours, clearer for work). */
+  textures: boolean
   measureLock: Axis | null
   tapes: Tape[]
 
@@ -81,6 +83,7 @@ interface UiState {
   setDrag(drag: UiState['drag']): void
   setPlacing(kind: UiState['placing']): void
   setMeasuring(on: boolean): void
+  setTextures(on: boolean): void
   setMeasureLock(axis: Axis | null): void
   addTape(tape: Tape): void
   clearTapes(): void
@@ -113,6 +116,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   doorPrefs: {},
   hidden: loadHidden(),
   measuring: false,
+  textures: true,
   measureLock: null,
   tapes: [],
   clipboard: null,
@@ -143,6 +147,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
         : { measuring: false, measureLock: null, tapes: [] },
     ),
   setMeasureLock: (measureLock) => set({ measureLock }),
+  setTextures: (textures) => set({ textures }),
   // the oldest go first: the labels are a fixed set of slots (see the tape measure view)
   addTape: (tape) => set({ tapes: [...get().tapes, tape].slice(-MAX_TAPES) }),
   clearTapes: () => set({ tapes: [] }),

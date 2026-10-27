@@ -1,9 +1,12 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { Edges } from '@react-three/drei'
 import type { ThreeEvent } from '@react-three/fiber'
 import type { Axis, EdgeBand, Face, Material, Panel } from '../model/types'
 import { AXES, faceAxes } from '../model/geometry'
+import { lookOf } from '../model/decor'
+import { useUiStore } from '../store/uiStore'
+import { decorTexture, panelGeometry } from './decorTexture'
 
 interface Props {
   panel: Panel
@@ -62,18 +65,32 @@ export function PanelMesh({ panel, material, bands, selected, onClick, onPointer
     panel.pos.y + panel.size.y / 2,
     panel.pos.z + panel.size.z / 2,
   ]
-  const grain = useGrainLines(panel, material.grain)
+  const textures = useUiStore((s) => s.textures)
+  const look = textures ? lookOf(material) : 'plain'
+  const geometry = useMemo(() => panelGeometry(panel, look), [panel, look])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  const map = look === 'plain' ? null : decorTexture(look, material.color)
+  // a textured wood shows its grain already
+  const grain = useGrainLines(panel, material.grain && look !== 'wood')
   const color = useMemo(() => {
-    const c = new THREE.Color(material.color)
+    // the texture carries the colour; the material only tints it when selected
+    const c = new THREE.Color(map ? '#ffffff' : material.color)
     return selected ? c.lerp(new THREE.Color('#4f8cff'), 0.45) : c
-  }, [material.color, selected])
+  }, [map, material.color, selected])
 
   return (
     // panelId: the tape measure picks panels with its own raycast
     <group position={center} userData={{ panelId: panel.id }}>
-      <mesh onClick={onClick} onPointerMove={onPointerMove} onPointerOut={onPointerOut}>
-        <boxGeometry args={[panel.size.x, panel.size.y, panel.size.z]} />
-        <meshStandardMaterial color={color} roughness={0.85} polygonOffset polygonOffsetFactor={1} />
+      <mesh geometry={geometry} onClick={onClick} onPointerMove={onPointerMove} onPointerOut={onPointerOut}>
+        {/* keyed: switching a map on or off needs a new shader */}
+        <meshStandardMaterial
+          key={map ? 'map' : 'plain'}
+          map={map}
+          color={color}
+          roughness={0.85}
+          polygonOffset
+          polygonOffsetFactor={1}
+        />
         <Edges color={selected ? '#1f5fd6' : '#3a3a3a'} lineWidth={selected ? 2 : 1} />
       </mesh>
       {Object.entries(panel.edges).map(([face, bandId]) => {

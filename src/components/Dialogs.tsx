@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Axis, Drawer, EdgeBand, Material, Room, RoomOpening, RoomWall } from '../model/types'
-import { RUNNER_DEFAULTS, RUNNER_LENGTHS, buildDrawer, cabinetSpan, sameRefs } from '../model/drawers'
+import { RUNNER_DEFAULTS, RUNNER_LENGTHS, bottomRaiseOf, buildDrawer, cabinetSpan, sameRefs } from '../model/drawers'
 import { buildCutList } from '../model/cutlist'
 import { DEFAULT_CARCASS, type CarcassOptions } from '../model/templates'
 import { DEFAULT_ROOM } from '../model/defaults'
@@ -13,6 +13,7 @@ import { useUiStore } from '../store/uiStore'
 import { handleResult } from '../store/actions'
 import { NumInput } from './NumInput'
 import { CatalogCodeInput } from './CatalogCodeInput'
+import { LOOK_LABEL, decorLook, lookOf, type Look } from '../model/decor'
 
 function Modal({
   title,
@@ -350,6 +351,7 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
             <th title="Kód sortimentu dodavatele (např. Demos) pro export objednávky">Kód sortimentu</th>
             <th>Tloušťka</th>
             <th>Léto</th>
+            <th title="Povrch ve 3D náhledu; při výběru z ceníku se nastaví podle dekoru">Vzhled</th>
             <th>Barva</th>
             <th />
           </tr>
@@ -366,7 +368,13 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
                   kind="board"
                   thickness={m.thickness}
                   onCommit={(code, item) =>
-                    store.upsertMaterial({ ...m, code, name: item && m.name === NEW_MATERIAL ? item.name : m.name })
+                    store.upsertMaterial({
+                      ...m,
+                      code,
+                      name: item && m.name === NEW_MATERIAL ? item.name : m.name,
+                      // look and colour of the decor, as far as its name tells
+                      ...(item ? decorLook(item.name) : null),
+                    })
                   }
                 />
               </td>
@@ -383,6 +391,18 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
                   checked={m.grain}
                   onChange={(e) => store.upsertMaterial({ ...m, grain: e.target.checked })}
                 />
+              </td>
+              <td>
+                <select
+                  value={lookOf(m)}
+                  onChange={(e) => store.upsertMaterial({ ...m, look: e.target.value as Look })}
+                >
+                  {(Object.keys(LOOK_LABEL) as Look[]).map((l) => (
+                    <option key={l} value={l}>
+                      {LOOK_LABEL[l]}
+                    </option>
+                  ))}
+                </select>
               </td>
               <td>
                 <input
@@ -431,9 +451,15 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
                   value={b.code}
                   kind="band"
                   thickness={b.thickness}
-                  onCommit={(code, item) =>
-                    store.upsertBand({ ...b, code, name: item && b.name === NEW_BAND ? item.name : b.name })
-                  }
+                  onCommit={(code, item) => {
+                    const decor = item && decorLook(item.name)
+                    store.upsertBand({
+                      ...b,
+                      code,
+                      name: item && b.name === NEW_BAND ? item.name : b.name,
+                      color: decor?.color ?? b.color,
+                    })
+                  }}
                 />
               </td>
               <td>
@@ -490,6 +516,7 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
   const doors = draft.kind === 'doors'
   const [d, setD] = useState<Drawer>(draft)
   const [heightsText, setHeightsText] = useState(draft.frontHeights.join('; '))
+  const [gapText, setGapText] = useState(draft.boxGap === undefined ? '' : fmt(draft.boxGap))
   const set = (change: Partial<Drawer>) => setD({ ...d, ...change })
 
   const build = useMemo(
@@ -661,7 +688,11 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
             <div className="form__row3">
               <label className="field">
                 <span>Dno</span>
-                <select value={d.bottom} onChange={(e) => set({ bottom: e.target.value as Drawer['bottom'] })}>
+                <select
+                  value={d.bottom}
+                  // each kind of bottom starts from its own usual height
+                  onChange={(e) => set({ bottom: e.target.value as Drawer['bottom'], bottomRaise: undefined })}
+                >
                   <option value="under">přibité zespodu</option>
                   <option value="groove">v drážce</option>
                   <option value="inside">deska mezi stěnami</option>
@@ -679,6 +710,46 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
                 <label className="field">
                   <span>Zasunutí do drážky</span>
                   <NumInput value={d.grooveInset} min={0} onCommit={(grooveInset) => set({ grooveInset })} />
+                </label>
+              )}
+            </div>
+            <div className="form__row3">
+              <label className="field">
+                <span title="Od dna korpusu (u horních šuplíků od spáry pod nimi) ke spodní ploše dna šuplíku; bočnice přečnívající pod dno jdou níž. Prázdné = šuplík na střed">
+                  Mezera pod dnem
+                </span>
+                <span className="num-input">
+                  <input
+                    value={gapText}
+                    placeholder="na střed"
+                    inputMode="decimal"
+                    onChange={(e) => {
+                      setGapText(e.target.value)
+                      const t = e.target.value.trim()
+                      const v = Number(t.replace(',', '.'))
+                      if (!t) set({ boxGap: undefined })
+                      else if (Number.isFinite(v) && v >= 0) set({ boxGap: v })
+                    }}
+                  />
+                  <span className="num-input__suffix">mm</span>
+                </span>
+              </label>
+              {d.bottom !== 'under' && (
+                <label className="field">
+                  <span title="Výška spodní plochy dna nad spodní hranou bočnic">Přesah pod dno</span>
+                  <NumInput value={bottomRaiseOf(d)} min={0} onCommit={(bottomRaise) => set({ bottomRaise })} />
+                </label>
+              )}
+              {d.bottom !== 'under' && bottomRaiseOf(d) > 0 && (
+                <label className="field">
+                  <span title="Zadní stěna stojí vždy na dně, dno pod ní vede až k její vnější ploše">Přesahují</span>
+                  <select
+                    value={d.overhang ?? 'sidesFront'}
+                    onChange={(e) => set({ overhang: e.target.value as Drawer['overhang'] })}
+                  >
+                    <option value="sidesFront">bočnice i přední stěna</option>
+                    <option value="sides">jen bočnice (přední stěna stojí na dně)</option>
+                  </select>
                 </label>
               )}
             </div>
