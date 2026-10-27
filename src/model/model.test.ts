@@ -383,6 +383,19 @@ describe('drawers', () => {
     expect(lift({ bottom: 'under', bottomRaise: 25 })).toBe(-3)
   })
 
+  it('under-mount runners: the inner face of the drawer side at a set distance from the wall', () => {
+    const p = withDrawers({}, { count: 1, runner: 'under', sideInset: 21 })
+    const side = byName(p, 'Šuplík – bočnice')
+    // compartment wall at x 18: inner face of the left drawer side at 18 + 21, whatever its thickness
+    expect(side.pos.x + side.size.x).toBe(18 + 21)
+    const thin = withDrawers({}, { count: 1, runner: 'under', sideInset: 21, boxMaterialId: 'm_hdf' })
+    const s2 = byName(thin, 'Šuplík – bočnice')
+    expect(s2.pos.x + s2.size.x).toBe(18 + 21)
+    // side-mounted runners keep the clearance
+    const ball = byName(withDrawers({}, { count: 1, runner: 'ball', sideClearance: 13, sideInset: 21 }), 'Šuplík – bočnice')
+    expect(ball.pos.x).toBe(18 + 13)
+  })
+
   it('space under the box: centred unless set', () => {
     const lowest = (d: Partial<Drawer>) => {
       const p = withDrawers({}, { count: 1, ...d })

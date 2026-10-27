@@ -8,6 +8,13 @@ export const RUNNER_LENGTHS: Record<Drawer['runner'], number[]> = {
   under: [270, 300, 350, 400, 450, 500, 550, 600],
 }
 
+/** Under-mount runners: inner face of the drawer side from the wall (e.g. Blum: inner width = opening − 42). */
+export const DEFAULT_SIDE_INSET = 21
+
+/** Space between the wall and the drawer side: set directly, or from the side's inner face for under-mount runners. */
+export const sideClearanceOf = (d: Drawer, sideThickness: number) =>
+  d.runner === 'under' && d.sideInset !== undefined ? d.sideInset - sideThickness : d.sideClearance
+
 export const RUNNER_DEFAULTS: Record<Drawer['runner'], { sideClearance: number; heightReduction: number }> = {
   ball: { sideClearance: 13, heightReduction: 40 },
   under: { sideClearance: 5, heightReduction: 40 },
@@ -210,9 +217,12 @@ export function buildDrawer(project: Project, d: Drawer): DrawerBuild | null {
   const length = d.runnerLength ?? standard[standard.length - 1] ?? Math.floor(available)
   if (length > available + EPS) warnings.push(`${d.name}: délka ${fmt(length)} mm se do hloubky ${fmt(available)} mm nevejde.`)
 
-  const bw = o.x1 - o.x0 - 2 * d.sideClearance
+  const clearance = sideClearanceOf(d, st)
+  if (clearance < -EPS)
+    warnings.push(`${d.name}: bočnice ${fmt(st)} mm je silnější než odstup ${fmt(clearance + st)} mm, zasahuje do stěny.`)
+  const bw = o.x1 - o.x0 - 2 * clearance
   if (bw <= 2 * st + 20) warnings.push(`${d.name}: přihrádka je na šuplík příliš úzká.`)
-  const bx0 = o.x0 + d.sideClearance
+  const bx0 = o.x0 + clearance
   const bz0 = boxFront - length
 
   const panels: Panel[] = []

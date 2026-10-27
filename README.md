@@ -32,7 +32,8 @@ pnpm build      # statická verze do dist/
   zachovají výšku ode dna, příčky vzdálenost od levého boku; šířka, napojení a číslování se přizpůsobí cílové skříni.
   **Duplikovat** kopíruje celou skříň vedle, nebo díl uvnitř stejné skříně.
 - **+ Šuplíky**: klikni do přihrádky a v dialogu nastav počet, výšky čel (odshora, zbytek rovnoměrně), výsuvy
-  (kuličkové boční / spodní skryté, vůle na stranu, délka – automaticky nejdelší, co se vejde, plnovýsuv ano/ne), čela (na dveře přes
+  (kuličkové boční s vůlí na stranu / spodní skryté s odstupem vnitřní plochy bočnice od stěny podle výrobce,
+  např. 21 mm, délka – automaticky nejdelší, co se vejde, plnovýsuv ano/ne), čela (na dveře přes
   korpus / vložená, spára, hrana dokola), korpus šuplíku (materiál, o kolik nižší než čelo, mezera pod dnem šuplíku –
   prázdné = na střed) a dno (přibité zespodu,
   v drážce, deska mezi stěnami – u drážky a desky mezi stěnami i přesah pod dno: přesahují bočnice, volitelně i přední stěna; zadní stěna stojí na

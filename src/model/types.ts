@@ -94,8 +94,13 @@ export interface Drawer {
   /** Finished heights of the first fronts, counted from the top; the rest share what is left. */
   frontHeights: number[]
   runner: 'ball' | 'under'
-  /** Space between the compartment wall and the drawer side, per side. */
+  /** Space between the compartment wall and the drawer side, per side (side-mounted runners). */
   sideClearance: number
+  /**
+   * Under-mount runners: distance from the compartment wall to the inner face of the drawer
+   * side, as the runner maker gives it; missing (older drawers) = sideClearance + side thickness.
+   */
+  sideInset?: number
   /** Drawer box length; null = longest standard runner that fits. */
   runnerLength: number | null
   /** Full-extension runners (the drawer comes all the way out); missing = true. */

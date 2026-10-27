@@ -1,6 +1,14 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Axis, Drawer, EdgeBand, Material, Room, RoomOpening, RoomWall } from '../model/types'
-import { RUNNER_DEFAULTS, RUNNER_LENGTHS, bottomRaiseOf, buildDrawer, cabinetSpan, sameRefs } from '../model/drawers'
+import {
+  DEFAULT_SIDE_INSET,
+  RUNNER_DEFAULTS,
+  RUNNER_LENGTHS,
+  bottomRaiseOf,
+  buildDrawer,
+  cabinetSpan,
+  sameRefs,
+} from '../model/drawers'
 import { buildCutList } from '../model/cutlist'
 import { DEFAULT_CARCASS, type CarcassOptions } from '../model/templates'
 import { DEFAULT_ROOM } from '../model/defaults'
@@ -516,6 +524,7 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
   const doors = draft.kind === 'doors'
   const [d, setD] = useState<Drawer>(draft)
   const [heightsText, setHeightsText] = useState(draft.frontHeights.join('; '))
+  const boxThickness = project.materials.find((m) => m.id === d.boxMaterialId)?.thickness ?? 18
   const [gapText, setGapText] = useState(draft.boxGap === undefined ? '' : fmt(draft.boxGap))
   const set = (change: Partial<Drawer>) => setD({ ...d, ...change })
 
@@ -597,17 +606,35 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
                   value={d.runner}
                   onChange={(e) => {
                     const runner = e.target.value as Drawer['runner']
-                    set({ runner, ...RUNNER_DEFAULTS[runner], runnerLength: null })
+                    set({
+                      runner,
+                      ...RUNNER_DEFAULTS[runner],
+                      runnerLength: null,
+                      sideInset: runner === 'under' ? DEFAULT_SIDE_INSET : undefined,
+                    })
                   }}
                 >
                   <option value="ball">kuličkové boční</option>
                   <option value="under">spodní skryté</option>
                 </select>
               </label>
-              <label className="field">
-                <span>Vůle na stranu</span>
-                <NumInput value={d.sideClearance} min={0} onCommit={(sideClearance) => set({ sideClearance })} />
-              </label>
+              {d.runner === 'under' ? (
+                <label className="field">
+                  <span title="Odstup vnitřní plochy bočnice šuplíku od stěny korpusu, na které je výsuv – podle výrobce výsuvu (např. Blum: vnitřní šířka = světlost − 42 → 21 mm)">
+                    Vnitřek bočnice od stěny
+                  </span>
+                  <NumInput
+                    value={d.sideInset ?? d.sideClearance + boxThickness}
+                    min={0}
+                    onCommit={(sideInset) => set({ sideInset })}
+                  />
+                </label>
+              ) : (
+                <label className="field">
+                  <span>Vůle na stranu</span>
+                  <NumInput value={d.sideClearance} min={0} onCommit={(sideClearance) => set({ sideClearance })} />
+                </label>
+              )}
               <label className="field">
                 <span>Délka výsuvu</span>
                 <select
