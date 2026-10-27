@@ -21,6 +21,7 @@ import { useUiStore } from '../store/uiStore'
 import { handleResult } from '../store/actions'
 import { NumInput } from './NumInput'
 import { CatalogCodeInput } from './CatalogCodeInput'
+import { RUNNER_PRESETS, applyPreset, matchPreset } from '../model/runners'
 import { LOOK_LABEL, decorLook, lookOf, type Look } from '../model/decor'
 
 function Modal({
@@ -599,6 +600,26 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
         {!doors && (
           <>
             <h3>Výsuvy</h3>
+            <label className="field">
+              <span>Systém výsuvů (vyplní rozměry podle výrobce)</span>
+              <select
+                value={matchPreset(d)?.id ?? ''}
+                onChange={(e) => {
+                  const preset = RUNNER_PRESETS.find((p) => p.id === e.target.value)
+                  if (preset) setD(applyPreset(d, preset))
+                }}
+              >
+                <option value="" disabled>
+                  vlastní nastavení
+                </option>
+                {RUNNER_PRESETS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {matchPreset(d) && <p className="hint">{matchPreset(d)!.note} Ověř v katalogu výrobce pro svůj typ.</p>}
             <div className="form__row3">
               <label className="field">
                 <span>Typ</span>

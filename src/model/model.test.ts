@@ -25,6 +25,20 @@ const carcass = (o: Partial<CarcassOptions> = {}): Project => {
   if (typeof r === 'string') throw new Error(r)
   return r
 }
+/** Drawers as they were before the Hettich default: overlay fronts, ball runners, bottom underneath. */
+const CLASSIC: Partial<Drawer> = {
+  front: 'overlay',
+  runner: 'ball',
+  sideClearance: 13,
+  bottom: 'under',
+  sideInset: undefined,
+  bottomRaise: undefined,
+  boxGap: undefined,
+  overhang: undefined,
+  runnerPreset: undefined,
+}
+const classicDrawer = (p: Project, refs: Parameters<typeof defaultDrawer>[1], prefs: Partial<Drawer> = {}) =>
+  defaultDrawer(p, refs, { ...CLASSIC, ...prefs })
 const byName = (p: Project, name: string): Panel => {
   const panel = p.panels.find((x) => x.name.toLowerCase() === name.toLowerCase())
   if (!panel) throw new Error(`no panel ${name}`)
@@ -334,7 +348,7 @@ describe('drawers', () => {
     const p0 = carcass({ back: 'overlay', shelves: 0, frontBandId: 'b_abs2', ...o })
     const refs = findCompartment(p0, vec(300, 300, 300))
     if (!refs) throw new Error('no compartment')
-    const drawer = defaultDrawer(p0, refs, { name: 'Šuplík', ...d })
+    const drawer = classicDrawer(p0, refs, { name: 'Šuplík', ...d })
     return solve({ ...p0, drawers: [drawer] }).project
   }
   const part = (p: Project, name: string) => cutPart(p, byName(p, name))
@@ -394,6 +408,53 @@ describe('drawers', () => {
     // side-mounted runners keep the clearance
     const ball = byName(withDrawers({}, { count: 1, runner: 'ball', sideClearance: 13, sideInset: 21 }), 'Šuplík – bočnice')
     expect(ball.pos.x).toBe(18 + 13)
+  })
+
+  it('runner presets: Blum / Hettich fill in the maker numbers', async () => {
+    const { RUNNER_PRESETS, applyPreset, matchPreset } = await import('./runners')
+    const preset = (id: string) => RUNNER_PRESETS.find((p) => p.id === id)!
+    const p0 = carcass({ back: 'overlay', shelves: 0 })
+    const refs = findCompartment(p0, vec(300, 300, 300))!
+    const plain = classicDrawer(p0, refs, { name: 'Šuplík', count: 1 })
+    const blum = applyPreset(plain, preset('blum-tandem'))
+    // a nailed-on bottom cannot be recessed: switched to a groove
+    expect([blum.runner, blum.sideInset, blum.bottom, blum.bottomRaise]).toEqual(['under', 21, 'groove', 13])
+    const p = solve({ ...p0, drawers: [blum] }).project
+    const side = byName(p, 'Šuplík – bočnice')
+    // inner width = opening 564 − 42; bottom 13 above the lower edge of the sides
+    expect(byName(p, 'Šuplík – přední stěna').size.x).toBe(564 - 42)
+    expect(byName(p, 'Šuplík – dno').pos.y - side.pos.y).toBe(13)
+
+    // same numbers, told apart by the choice; an edit leaves the preset
+    expect(matchPreset(blum)?.id).toBe('blum-tandem')
+    expect(matchPreset(applyPreset(plain, preset('hettich-quadro-21')))?.id).toBe('hettich-quadro-21')
+    expect(matchPreset({ ...blum, sideInset: 22 })).toBeUndefined()
+    // back to ball runners: the inner-face setting goes
+    expect(applyPreset(blum, preset('ball')).sideInset).toBeUndefined()
+  })
+
+  it('new drawers: Hettich Quadro IW 23, inset fronts, bottom between the walls 27,5 above the floor', () => {
+    const p0 = carcass({ back: 'overlay', shelves: 0 })
+    const d = defaultDrawer(p0, findCompartment(p0, vec(300, 300, 300))!, { name: 'Šuplík', count: 1 })
+    expect(d).toMatchObject({
+      front: 'inset',
+      runner: 'under',
+      runnerPreset: 'hettich-quadro-23',
+      sideInset: 23,
+      bottom: 'inside',
+      bottomRaise: 13,
+      boxGap: 27.5,
+      overhang: 'sides',
+    })
+    const p = solve({ ...p0, drawers: [d] }).project
+    const [side, front, bottom] = ['bočnice', 'přední stěna', 'dno'].map((n) => byName(p, `Šuplík – ${n}`))
+    expect(side.pos.x + side.size.x).toBe(18 + 23)
+    expect(bottom.pos.y).toBe(18 + 27.5)
+    expect(side.pos.y).toBe(18 + 27.5 - 13)
+    // the front wall stands on the bottom
+    expect(front.pos.y).toBe(bottom.pos.y + bottom.size.y)
+    // doors are not drawers: they keep overlay fronts
+    expect(defaultDrawer(p0, findCompartment(p0, vec(300, 300, 300))!, {}, 'doors').front).toBe('overlay')
   })
 
   it('space under the box: centred unless set', () => {
@@ -499,20 +560,20 @@ describe('names follow the cabinet', () => {
 
   it('a cabinet without a prefix is not named after its drawers', () => {
     const p0 = carcass({ shelves: 0 })
-    const p = solve({ ...p0, drawers: [defaultDrawer(p0, findCompartment(p0, vec(300, 300, 300))!)] }).project
+    const p = solve({ ...p0, drawers: [classicDrawer(p0, findCompartment(p0, vec(300, 300, 300))!)] }).project
     expect(groupParts(p).cabinets[0].label).toBe('Skříňka 1')
     expect(partName(p, byName(p, 'dno').id, 'police')).toBe('Police')
   })
 
   it('drawers get the cabinet prefix too', () => {
     const p = carcass({ name: 'Kuchyň', shelves: 0 })
-    const d = defaultDrawer(p, findCompartment(p, vec(300, 300, 300))!)
+    const d = classicDrawer(p, findCompartment(p, vec(300, 300, 300))!)
     expect(d.name).toBe('Kuchyň – šuplík')
   })
 
   it('renaming a cabinet renames all its panels and drawers', () => {
     const p0 = carcass({ shelves: 1 })
-    const d = defaultDrawer(p0, findCompartment(p0, vec(300, 100, 300))!)
+    const d = classicDrawer(p0, findCompartment(p0, vec(300, 100, 300))!)
     const p = solve({ ...renameCabinet({ ...p0, drawers: [d] }, byName(p0, 'bok levý').id, 'Komoda'), drawers: [] }).project
     expect(p.panels.map((x) => x.name)).toEqual([
       'Komoda – bok levý',
@@ -530,7 +591,7 @@ describe('names follow the cabinet', () => {
 describe('parts list groups', () => {
   it('groups by cabinet with drawers, unnamed cabinets get a number, loose panels apart', () => {
     let p = carcass({ name: 'Komoda', shelves: 1 })
-    const d = defaultDrawer(p, findCompartment(p, vec(300, 100, 300))!)
+    const d = classicDrawer(p, findCompartment(p, vec(300, 100, 300))!)
     p = ok(createCarcass({ ...p, drawers: [d] }, { ...DEFAULT_CARCASS, name: '', back: 'none', shelves: 0 }))
     const loose = makePanel('Deska', 'm_dtd_white', 'y', vec(5000, 0, 0), vec(400, 18, 300))
     p = solve({ ...p, panels: [...p.panels, loose] }).project
@@ -564,7 +625,7 @@ describe('parts list groups', () => {
 describe('duplicating', () => {
   it('a whole cabinet with drawers stays intact and gets its own name', () => {
     const p0 = carcass({ name: 'Komoda', back: 'overlay', shelves: 1 })
-    const d = defaultDrawer(p0, findCompartment(p0, vec(300, 100, 300))!)
+    const d = classicDrawer(p0, findCompartment(p0, vec(300, 100, 300))!)
     const p1 = solve({ ...p0, drawers: [d] }).project
     const ids = p1.panels.filter((x) => !x.drawerId).map((x) => x.id)
     const { project: p, newIds } = duplicatePanels(p1, ids)
@@ -671,7 +732,7 @@ describe('room', () => {
   it('centres selected cabinets between the side walls as one block', () => {
     const p0 = { ...carcass({ shelves: 1 }), room } // 600 wide at x 0
     const p1 = ok(createCarcass(p0, { ...DEFAULT_CARCASS, name: 'B', width: 800, shelves: 0 })) // x 600..1400
-    const d = defaultDrawer(p1, findCompartment(p1, vec(300, 100, 300))!)
+    const d = classicDrawer(p1, findCompartment(p1, vec(300, 100, 300))!)
     const p2 = solve({ ...p1, drawers: [d] }).project
     // one part of each cabinet is enough
     const r = centerInRoom(p2, [byName(p2, 'dno').id, byName(p2, 'B – strop').id])
@@ -743,7 +804,7 @@ describe('doors', () => {
 
   it('doors over just the upper compartment above drawers', () => {
     const p0 = carcass({ shelves: 1 }) // shelf at 351..369
-    const drawers = solve({ ...p0, drawers: [defaultDrawer(p0, findCompartment(p0, vec(300, 100, 300))!)] }).project
+    const drawers = solve({ ...p0, drawers: [classicDrawer(p0, findCompartment(p0, vec(300, 100, 300))!)] }).project
     const p = build(drawers, [300, 500, 300], {}, false)
     const [door] = doorsOf(p)
     // from the middle of the shelf (360) + 1.5 to the top 720 − 1.5
@@ -766,7 +827,7 @@ describe('open units', () => {
     expect([hingeOf(d, 0), hingeOf(d, 1)]).toEqual(['left', 'right'])
     expect(hingeOf({ count: 1, hinge: 'right' } as Drawer, 0)).toBe('right')
     const p0 = carcass({ shelves: 0 })
-    const p = solve({ ...p0, drawers: [defaultDrawer(p0, findCompartment(p0, vec(300, 300, 300))!)] }).project
+    const p = solve({ ...p0, drawers: [classicDrawer(p0, findCompartment(p0, vec(300, 300, 300))!)] }).project
     expect(allUnits(p)).toHaveLength(3)
     expect(extensionShare(p.drawers[0])).toBe(1) // full extension by default
     expect(extensionShare({ ...p.drawers[0], fullExtension: false })).toBe(0.75)

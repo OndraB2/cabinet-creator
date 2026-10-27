@@ -66,6 +66,7 @@ export function PanelMesh({ panel, material, bands, selected, onClick, onPointer
     panel.pos.z + panel.size.z / 2,
   ]
   const textures = useUiStore((s) => s.textures)
+  const showBands = useUiStore((s) => s.showBands)
   const look = textures ? lookOf(material) : 'plain'
   const geometry = useMemo(() => panelGeometry(panel, look), [panel, look])
   useEffect(() => () => geometry.dispose(), [geometry])
@@ -93,11 +94,13 @@ export function PanelMesh({ panel, material, bands, selected, onClick, onPointer
         />
         <Edges color={selected ? '#1f5fd6' : '#3a3a3a'} lineWidth={selected ? 2 : 1} />
       </mesh>
-      {Object.entries(panel.edges).map(([face, bandId]) => {
-        const band = bands.find((b) => b.id === bandId)
-        if (!band || face[0] === panel.thicknessAxis) return null
-        return <BandStrip key={face} panel={panel} face={face as Face} band={band} />
-      })}
+      {/* the board is drawn at its finished size; the bands are strips over its edges */}
+      {showBands &&
+        Object.entries(panel.edges).map(([face, bandId]) => {
+          const band = bands.find((b) => b.id === bandId)
+          if (!band || face[0] === panel.thicknessAxis) return null
+          return <BandStrip key={face} panel={panel} face={face as Face} band={band} />
+        })}
       {grain && (
         <lineSegments geometry={grain}>
           <lineBasicMaterial color="#000000" transparent opacity={0.22} />

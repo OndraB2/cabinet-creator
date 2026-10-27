@@ -70,6 +70,8 @@ interface UiState {
   measuring: boolean
   /** Wood and stone textures on the boards (off = flat colours, clearer for work). */
   textures: boolean
+  /** Edge band strips in the view; off = the boards alone, still at their finished size with the bands. */
+  showBands: boolean
   measureLock: Axis | null
   tapes: Tape[]
 
@@ -84,6 +86,7 @@ interface UiState {
   setPlacing(kind: UiState['placing']): void
   setMeasuring(on: boolean): void
   setTextures(on: boolean): void
+  setShowBands(on: boolean): void
   setMeasureLock(axis: Axis | null): void
   addTape(tape: Tape): void
   clearTapes(): void
@@ -117,6 +120,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   hidden: loadHidden(),
   measuring: false,
   textures: true,
+  showBands: true,
   measureLock: null,
   tapes: [],
   clipboard: null,
@@ -148,6 +152,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
     ),
   setMeasureLock: (measureLock) => set({ measureLock }),
   setTextures: (textures) => set({ textures }),
+  setShowBands: (showBands) => set({ showBands }),
   // the oldest go first: the labels are a fixed set of slots (see the tape measure view)
   addTape: (tape) => set({ tapes: [...get().tapes, tape].slice(-MAX_TAPES) }),
   clearTapes: () => set({ tapes: [] }),

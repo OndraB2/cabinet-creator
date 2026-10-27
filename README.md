@@ -31,7 +31,10 @@ pnpm build      # statická verze do dist/
 - **Kopírovat / Vložit** (Ctrl+C / Ctrl+V): vybrané police a příčky vložíš do jiné skříně – klikni do ní. Police
   zachovají výšku ode dna, příčky vzdálenost od levého boku; šířka, napojení a číslování se přizpůsobí cílové skříni.
   **Duplikovat** kopíruje celou skříň vedle, nebo díl uvnitř stejné skříně.
-- **+ Šuplíky**: klikni do přihrádky a v dialogu nastav počet, výšky čel (odshora, zbytek rovnoměrně), výsuvy
+- **+ Šuplíky**: klikni do přihrádky a v dialogu nastav počet, výšky čel (odshora, zbytek rovnoměrně), výsuvy –
+  **systém výsuvů** (Blum TANDEM/MOVENTO, Hettich Quadro IW 21 / IW 23, kuličkové boční) vyplní rozměry podle
+  výrobce; nové šuplíky začínají na Hettich Quadro IW 23 s vloženými čely, dnem mezi stěnami 13 mm nad spodkem
+  bočnic a mezerou pod dnem 27,5 mm –
   (kuličkové boční s vůlí na stranu / spodní skryté s odstupem vnitřní plochy bočnice od stěny podle výrobce,
   např. 21 mm, délka – automaticky nejdelší, co se vejde, plnovýsuv ano/ne), čela (na dveře přes
   korpus / vložená, spára, hrana dokola), korpus šuplíku (materiál, o kolik nižší než čelo, mezera pod dnem šuplíku –
@@ -66,6 +69,7 @@ pnpm build      # statická verze do dist/
   názvu – dřevina, barva, „světlý“, „tm.“, písmeno kódu Egger (H dřevo, U/W jednobarevná, F kámen). Textury se
   generují (ne fotky dekorů), dřevo běží po létě dílu. Ručně se dá změnit ve sloupci **Vzhled**; tlačítko
   **Textury** v náhledu je vypne (jen barvy).
+- Tlačítko **Hrany** v náhledu skryje/zobrazí hrany; díly zůstávají v hotovém rozměru včetně hran.
 - Projekt se průběžně ukládá v prohlížeči; **Uložit/Otevřít** pracuje se souborem `.cabinet.json`.
 
 Všechny rozměry jsou v mm. Osy: X = šířka, Y = výška, Z = hloubka (+Z = předek).

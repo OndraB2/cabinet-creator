@@ -131,6 +131,8 @@ export interface Drawer {
    * it like the back wall always does (the bottom runs under it). Missing = 'sidesFront'.
    */
   overhang?: 'sides' | 'sidesFront'
+  /** Runner system chosen from the presets (see runners.ts), to tell apart makers with equal numbers. */
+  runnerPreset?: string
 }
 
 /**

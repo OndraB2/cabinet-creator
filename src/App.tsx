@@ -38,6 +38,7 @@ function ViewButtons() {
   const setView = useUiStore((s) => s.setView)
   const fit = useUiStore((s) => s.fit)
   const textures = useUiStore((s) => s.textures)
+  const showBands = useUiStore((s) => s.showBands)
   return (
     <div className="view-buttons">
       {VIEWS.map((v) => (
@@ -54,6 +55,13 @@ function ViewButtons() {
         title="Dřevo a kámen podle dekoru (vypnuto = jen barvy)"
       >
         Textury
+      </button>
+      <button
+        aria-pressed={showBands}
+        onClick={() => useUiStore.getState().setShowBands(!showBands)}
+        title="Zobrazí nebo skryje hrany; díly zůstanou v hotovém rozměru včetně hran"
+      >
+        Hrany
       </button>
       {units.length > 0 && (
         <button

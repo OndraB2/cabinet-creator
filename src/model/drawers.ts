@@ -2,6 +2,7 @@ import type { Drawer, Panel, Project, Vec3 } from './types'
 import { EPS, bbox, fmt, newId, pcenter, pmax, pmin, vec } from './geometry'
 import { makePanel } from './defaults'
 import { cabinetOf, partName, uniqueName } from './names'
+import { DEFAULT_PRESET } from './runners'
 
 export const RUNNER_LENGTHS: Record<Drawer['runner'], number[]> = {
   ball: [250, 300, 350, 400, 450, 500, 550, 600, 650, 700],
@@ -150,6 +151,8 @@ export function defaultDrawer(
     bottom: 'under',
     bottomMaterialId: thin?.id ?? left.materialId,
     grooveInset: 7,
+    // drawers: inset fronts on the default runner system
+    ...(kind === 'drawers' ? { front: 'inset' as const, ...DEFAULT_PRESET.values, runnerPreset: DEFAULT_PRESET.id } : {}),
     ...prefs,
   }
   if (kind === 'doors') d.count = prefs.count ?? leaves
