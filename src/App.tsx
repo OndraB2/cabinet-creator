@@ -10,6 +10,9 @@ import { useUiStore, type ViewPreset } from './store/uiStore'
 import { copySelection, handleResult, startPaste } from './store/actions'
 import { NumInput } from './components/NumInput'
 import { allUnits, unitOf } from './model/drawers'
+import { AXIS_COLOR } from './model/measure'
+import { fmt } from './model/geometry'
+import type { Axis } from './model/types'
 
 const VIEWS: { id: ViewPreset; label: string }[] = [
   { id: '3d', label: '3D' },
@@ -52,6 +55,44 @@ function ViewButtons() {
           {anyOpen ? 'Zavřít vše' : 'Otevřít vše'}
         </button>
       )}
+    </div>
+  )
+}
+
+function MeasureBar() {
+  const measuring = useUiStore((s) => s.measuring)
+  const lock = useUiStore((s) => s.measureLock)
+  const tapes = useUiStore((s) => s.tapes)
+  const ui = useUiStore.getState()
+  if (!measuring) return null
+  const last = tapes.at(-1)
+  return (
+    <div className="place-bar">
+      <span title="Body se přichytí ke stěnám desek (a místnosti). Měří se jen podél jedné osy; pravé tlačítko zruší rozměřený začátek.">
+        <strong>Metr:</strong> klikni na začátek a konec
+        {last && (
+          <>
+            {' '}
+            · poslední <strong style={{ color: AXIS_COLOR[last.axis] }}>{fmt(Math.abs(last.to[last.axis] - last.from[last.axis]))} mm</strong>
+          </>
+        )}
+      </span>
+      <span className="segmented" title="Osa měření (klávesy X / Y / Z, znovu = automaticky)">
+        <button aria-pressed={lock === null} onClick={() => ui.setMeasureLock(null)}>
+          Auto
+        </button>
+        {(['x', 'y', 'z'] as Axis[]).map((a) => (
+          <button key={a} aria-pressed={lock === a} onClick={() => ui.setMeasureLock(lock === a ? null : a)} style={{ color: AXIS_COLOR[a] }}>
+            {a.toUpperCase()}
+          </button>
+        ))}
+      </span>
+      <button disabled={!tapes.length} onClick={() => ui.clearTapes()}>
+        Smazat míry
+      </button>
+      <button className="primary" onClick={() => ui.setMeasuring(false)}>
+        Hotovo (Esc)
+      </button>
     </div>
   )
 }
@@ -167,9 +208,12 @@ function useShortcuts() {
 
       // Escape always works: leave the field, close the dialog, stop placing, clear the selection.
       if (e.key === 'Escape') {
+        // …except in an open suggestion list, where it only closes the list
+        if (target?.getAttribute('aria-expanded') === 'true') return
         if (typing) (target as HTMLElement).blur()
         if (ui.dialog === 'drawer') ui.editDrawer(null)
         else if (ui.dialog) ui.openDialog(null)
+        else if (ui.measuring) ui.setMeasuring(false)
         else if (ui.placing) ui.setPlacing(null)
         else if (!typing) ui.setSelection([])
         e.preventDefault()
@@ -190,7 +234,10 @@ function useShortcuts() {
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selection.length) {
         useProjectStore.getState().deletePanels(selection)
         setSelection([])
-      } else if (key === 'o' && !ctrl) toggleOpenSelection()
+      } else if (key === 'm' && !ctrl) ui.setMeasuring(!ui.measuring)
+      else if ((key === 'x' || key === 'y' || key === 'z') && !ctrl && ui.measuring)
+        ui.setMeasureLock(ui.measureLock === key ? null : key)
+      else if (key === 'o' && !ctrl) toggleOpenSelection()
       else if (key === 'h' && !ctrl && selection.length) ui.setHidden(selection, true)
       else if (key === 'h' && !ctrl && e.shiftKey) ui.showAll()
       else return
@@ -216,6 +263,7 @@ export default function App() {
             <Viewport3D />
             <ViewButtons />
             <PlaceBar />
+            <MeasureBar />
           </div>
           <PropertiesPanel />
         </main>

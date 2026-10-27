@@ -41,6 +41,10 @@ pnpm build      # statická verze do dist/
 - Pohled: levé tlačítko otáčí, pravé posouvá, kolečko přibližuje k místu pod kurzorem (blízko u cíle
   pokračuje průletem dál, nikdy pod podlahu). Dvojklik na desku nebo podlahu nastaví střed otáčení.
 - Šipkami se deska posouvá a přichytává k plochám ostatních desek.
+- **Metr** (klávesa **M**): klikni na začátek a konec – měří se jen podél osy X, Y nebo Z a body se přichytí ke
+  stěnám desek, hranám a rohům (se zapnutou místností i k jejím stěnám). Osa se vybere podle směru tahu, přednost má
+  kolmice na stěnu, na kterou ukazuješ; **X / Y / Z** osu zamkne (znovu = automaticky). Pravé tlačítko zruší začátek,
+  míry zůstanou vidět do **Esc**.
 - **Místnost…**: jednoduchá obdélníková místnost (šířka, hloubka, výška, které stěny zobrazit) s **okny a
   dveřmi** (stěna, vzdálenost od rohu – u zadní/přední stěny od levé, u bočních od zadní –, šířka, výška, parapet). Skříně se při
   posouvání přichytí ke stěnám, podlaze i okrajům oken a dveří, nové skříně se staví hned vedle sebe od levého zadního rohu. Stěnou
@@ -51,7 +55,10 @@ pnpm build      # statická verze do dist/
 - Záložka **Kusovník**: rozměry pro nářez (délka po létě, odečet ABS hrany), seskupené stejné díly,
   m² materiálu a metry hran. Export do CSV (Excel), tisk/PDF a **Export Demos** – objednávka nářezu ve formátu
   Demos (hotové rozměry včetně hran, kódy sortimentu desek a hran z okna Materiály, přední/zadní hrana = na délce,
-  má léta ano/ne, UTF-8). Materiál bez kódu se vypíše do poznámky.
+  má léta ano/ne; podle vzoru Demosu bez hlavičky, se středníkem, rozměry s desetinnou čárkou, UTF-8). Materiál bez kódu se vypíše do poznámky.
+- Kód sortimentu v okně **Materiály** se vyhledává v ceníku Demos podle kódu nebo názvu (např. „h3734 18“),
+  ukáže název, cenu po slevě a upozorní na jinou tloušťku. Nový ceník: stáhnout export z Demosu a spustit
+  `pnpm catalog:demos "Export ceníku.csv"` (přepíše `src/data/demos-catalog.json`).
 - Projekt se průběžně ukládá v prohlížeči; **Uložit/Otevřít** pracuje se souborem `.cabinet.json`.
 
 Všechny rozměry jsou v mm. Osy: X = šířka, Y = výška, Z = hloubka (+Z = předek).

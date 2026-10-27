@@ -69,7 +69,8 @@ export function PanelMesh({ panel, material, bands, selected, onClick, onPointer
   }, [material.color, selected])
 
   return (
-    <group position={center}>
+    // panelId: the tape measure picks panels with its own raycast
+    <group position={center} userData={{ panelId: panel.id }}>
       <mesh onClick={onClick} onPointerMove={onPointerMove} onPointerOut={onPointerOut}>
         <boxGeometry args={[panel.size.x, panel.size.y, panel.size.z]} />
         <meshStandardMaterial color={color} roughness={0.85} polygonOffset polygonOffsetFactor={1} />

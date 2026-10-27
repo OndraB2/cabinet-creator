@@ -67,7 +67,8 @@ export function cutListCsv(list: CutListSummary): string {
   return '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n')
 }
 
-export const DEMOS_HEADER = [
+/** Column order of the Demos cutting import (the file itself has no header row). */
+export const DEMOS_COLUMNS = [
   'kód sortimentu',
   'název dílce',
   'délka',
@@ -86,31 +87,31 @@ export const DEMOS_HEADER = [
  * Cutting order for Demos: finished sizes (they deduct the edge banding themselves), edges
  * by supplier code – front/back on the long sides, left/right on the short ones. A material
  * without a code is named in the note so the order can still be completed by hand.
+ * Format of their sample import_dilcu_cz.csv: no header, semicolons, no quoting, decimal comma,
+ * UTF-8 without BOM, CRLF – a header line or a comma separator fails every row.
  */
 export function demosCsv(list: CutListSummary): string {
-  const cell = (v: string | number) => {
-    const s = typeof v === 'number' ? fmt(v) : v
-    return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-  }
+  // no quoting in their format: keep separators and line breaks out of the text
+  const text = (s: string) => s.replace(/;/g, ',').replace(/[\r\n]+/g, ' ')
   const code = (b: { code?: string } | null) => b?.code ?? ''
-  const rows: (string | number)[][] = [
-    DEMOS_HEADER,
-    ...list.groups.map((g) => [
-      g.material.code ?? '',
-      g.names.join(', '),
-      g.length,
-      g.width,
-      g.count,
-      g.grain ? 'ano' : 'ne',
-      code(g.edgesLength[0]),
-      code(g.edgesLength[1]),
-      code(g.edgesWidth[0]),
-      code(g.edgesWidth[1]),
-      'ne',
-      g.material.code ? '' : `materiál: ${g.material.name}`,
-    ]),
-  ]
-  return rows.map((r) => r.map(cell).join(';')).join('\r\n')
+  return list.groups
+    .map((g) =>
+      [
+        g.material.code ?? '',
+        text(g.names.join(', ')),
+        fmt(g.length),
+        fmt(g.width),
+        g.count,
+        g.grain ? 'ano' : 'ne',
+        code(g.edgesLength[0]),
+        code(g.edgesLength[1]),
+        code(g.edgesWidth[0]),
+        code(g.edgesWidth[1]),
+        'ne',
+        g.material.code ? '' : text(`materiál: ${g.material.name}`),
+      ].join(';'),
+    )
+    .join('\r\n')
 }
 
 /** Materials and bands in the list that have no supplier code yet. */

@@ -31,7 +31,8 @@ function connectedTo(ids: string[]): string[] {
 export function Toolbar() {
   const project = useProjectStore((s) => s.project)
   const store = useProjectStore.getState()
-  const { selection, tab, setTab, openDialog, setSelection, notify, fit, placing, setPlacing, clipboard } = useUiStore()
+  const { selection, tab, setTab, openDialog, setSelection, notify, fit, placing, setPlacing, clipboard, measuring, setMeasuring } =
+    useUiStore()
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0)
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -162,6 +163,16 @@ export function Toolbar() {
               title="Najeď na skříň a klikni – dvířka ji zakryjí"
             >
               + Dvířka
+            </button>
+          </div>
+
+          <div className="toolbar__group">
+            <button
+              aria-pressed={measuring}
+              onClick={() => setMeasuring(!measuring)}
+              title="Změří vzdálenost podél osy X, Y nebo Z, body se přichytí ke stěnám desek (M)"
+            >
+              Metr
             </button>
           </div>
 

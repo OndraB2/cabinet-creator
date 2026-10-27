@@ -12,6 +12,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { handleResult } from '../store/actions'
 import { NumInput } from './NumInput'
+import { CatalogCodeInput } from './CatalogCodeInput'
 
 function Modal({
   title,
@@ -331,6 +332,10 @@ function InsertDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
+// A new row takes the name of the first catalog item picked for it.
+const NEW_MATERIAL = 'Nový materiál'
+const NEW_BAND = 'Nová hrana'
+
 function MaterialsDialog({ onClose }: { onClose: () => void }) {
   const project = useProjectStore((s) => s.project)
   const store = useProjectStore.getState()
@@ -356,11 +361,13 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
                 <input value={m.name} onChange={(e) => store.upsertMaterial({ ...m, name: e.target.value })} />
               </td>
               <td>
-                <input
-                  className="code-input"
-                  value={m.code ?? ''}
-                  placeholder="—"
-                  onChange={(e) => store.upsertMaterial({ ...m, code: e.target.value || undefined })}
+                <CatalogCodeInput
+                  value={m.code}
+                  kind="board"
+                  thickness={m.thickness}
+                  onCommit={(code, item) =>
+                    store.upsertMaterial({ ...m, code, name: item && m.name === NEW_MATERIAL ? item.name : m.name })
+                  }
                 />
               </td>
               <td>
@@ -396,7 +403,7 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
       <button
         className="small"
         onClick={() =>
-          store.upsertMaterial({ id: newId('m'), name: 'Nový materiál', thickness: 18, grain: false, color: '#d8cfc0' })
+          store.upsertMaterial({ id: newId('m'), name: NEW_MATERIAL, thickness: 18, grain: false, color: '#d8cfc0' })
         }
       >
         + Přidat materiál
@@ -420,11 +427,13 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
                 <input value={b.name} onChange={(e) => store.upsertBand({ ...b, name: e.target.value })} />
               </td>
               <td>
-                <input
-                  className="code-input"
-                  value={b.code ?? ''}
-                  placeholder="—"
-                  onChange={(e) => store.upsertBand({ ...b, code: e.target.value || undefined })}
+                <CatalogCodeInput
+                  value={b.code}
+                  kind="band"
+                  thickness={b.thickness}
+                  onCommit={(code, item) =>
+                    store.upsertBand({ ...b, code, name: item && b.name === NEW_BAND ? item.name : b.name })
+                  }
                 />
               </td>
               <td>
@@ -448,11 +457,14 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
       </table>
       <button
         className="small"
-        onClick={() => store.upsertBand({ id: newId('b'), name: 'Nová hrana', thickness: 1, color: '#888888' })}
+        onClick={() => store.upsertBand({ id: newId('b'), name: NEW_BAND, thickness: 1, color: '#888888' })}
       >
         + Přidat hranu
       </button>
-      <p className="hint">Změna tloušťky materiálu se hned promítne do všech desek a spojů.</p>
+      <p className="hint">
+        Změna tloušťky materiálu se hned promítne do všech desek a spojů. Kód sortimentu hledá v ceníku Demos podle
+        kódu nebo názvu (např. „h3734 18“).
+      </p>
       <div className="modal__actions">
         <button className="primary" onClick={onClose}>
           Hotovo

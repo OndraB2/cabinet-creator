@@ -31,6 +31,7 @@ import { insertBetween } from '../model/insert'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { PanelMesh } from './PanelMesh'
+import { TapeMeasure } from './TapeMeasure'
 
 /** Clicks right after a drag must not change the selection. */
 let lastDragEnd = 0
@@ -581,6 +582,7 @@ export function Viewport3D() {
   const down = useRef({ x: 0, y: 0 })
 
   const placing = useUiStore((s) => s.placing)
+  const measuring = useUiStore((s) => s.measuring)
   const hiddenIds = useUiStore((s) => s.hidden)
   const hidden = useMemo(() => new Set(hiddenIds), [hiddenIds])
   const openedIds = useUiStore((s) => s.opened)
@@ -588,14 +590,15 @@ export function Viewport3D() {
 
   const onPanelClick = (panel: Panel) => (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
-    if (e.delta > 4 || recentlyDragged()) return
+    // the tape measure handles its own clicks
+    if (e.delta > 4 || recentlyDragged() || useUiStore.getState().measuring) return
     if (useUiStore.getState().placing) placeAtHover()
     else useUiStore.getState().select(panel.id, e.shiftKey || e.ctrlKey || e.metaKey)
   }
 
   return (
     <div
-      className={placing ? 'viewport-canvas viewport-canvas--placing' : 'viewport-canvas'}
+      className={placing || measuring ? 'viewport-canvas viewport-canvas--placing' : 'viewport-canvas'}
       onPointerDown={(e) => {
         down.current = { x: e.clientX, y: e.clientY }
         // Working in the 3D view: leave any text field so keyboard shortcuts apply.
@@ -606,7 +609,8 @@ export function Viewport3D() {
       <Canvas
         onPointerMissed={(e) => {
           const moved = Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y)
-          if (moved > 4 || recentlyDragged() || useUiStore.getState().placing) return
+          const ui = useUiStore.getState()
+          if (moved > 4 || recentlyDragged() || ui.placing || ui.measuring) return
           useUiStore.getState().setSelection([])
         }}
       >
@@ -658,6 +662,7 @@ export function Viewport3D() {
         <RoomView room={project.room} />
         <Measures project={project} />
         <PlacePreview />
+        <TapeMeasure panels={project.panels.filter((p) => !hidden.has(p.id))} room={project.room} />
       </Canvas>
     </div>
   )

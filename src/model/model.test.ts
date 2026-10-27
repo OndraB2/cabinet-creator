@@ -737,23 +737,105 @@ describe('inset doors make room', () => {
 })
 
 describe('Demos export', () => {
-  it('finished sizes, codes, long edges as front/back, ano/ne', async () => {
-    const { demosCsv, DEMOS_HEADER, missingCodes } = await import('../io/files')
+  it('their sample format: no header, semicolons, whole mm, long edges as front/back', async () => {
+    const { demosCsv, DEMOS_COLUMNS, missingCodes } = await import('../io/files')
     const p0 = carcass({ materialId: 'm_dtd_oak', frontBandId: 'b_abs2', back: 'overlay' })
     const p = {
       ...p0,
       materials: p0.materials.map((m) => (m.id === 'm_dtd_oak' ? { ...m, code: 'DTD-OAK-18' } : m)),
       bands: p0.bands.map((b) => (b.id === 'b_abs2' ? { ...b, code: 'ABS-2-OAK' } : b)),
     }
-    const lines = demosCsv(buildCutList(p)).split('\r\n')
-    expect(lines[0]).toBe(DEMOS_HEADER.join(';'))
-    expect(lines[0]).toBe(
-      'kód sortimentu;název dílce;délka;šířka;množství;má léta;kód sort. hrana přední;kód sort. hrana zadní;kód sort. hrana levá;kód sort. hrana pravá;tuplovaná deska;poznámka',
-    )
+    const csv = demosCsv(buildCutList(p))
+    const lines = csv.split('\r\n')
+    expect(csv.startsWith('\uFEFF')).toBe(false)
+    expect(lines.every((l) => l.split(';').length === DEMOS_COLUMNS.length)).toBe(true)
     // sides: grain along the height → 720 long, finished 557 (not the 555 cut size), front edge banded
     expect(lines).toContain('DTD-OAK-18;Bok levý, Bok pravý;720;557;2;ano;ABS-2-OAK;;;;ne;')
     // HDF back has no code yet: named in the note
     expect(lines.find((l) => l.includes('Záda'))).toBe(';Záda;714;594;1;ne;;;;;ne;materiál: HDF 3 mm')
     expect(missingCodes(buildCutList(p))).toEqual(['HDF 3 mm'])
+  })
+
+  it('keeps half millimetres and semicolons out of names', async () => {
+    const { demosCsv } = await import('../io/files')
+    const p = carcass({ materialId: 'm_dtd_oak', width: 600.5 })
+    p.panels[0].name = 'Bok; levý'
+    const csv = demosCsv(buildCutList(p))
+    // bottom between the sides: 600,5 − 2 × 18
+    expect(csv).toContain('Dno, Strop;564,5;')
+    expect(csv).toContain('Bok, levý')
+  })
+})
+
+describe('supplier catalog', () => {
+  it('searches code or name without diacritics, boards and bands apart', async () => {
+    const { searchCatalog } = await import('./catalog')
+    const items = [
+      { code: '108646', name: 'DTDL H3734 ST9 Ořech Dijon přírodní 2800/2070/12', kind: 'board', unit: 'ks', price: 1641.55, t: 12 },
+      { code: '108999', name: 'DTDL H3734 ST9 Ořech Dijon přírodní 2800/2070/18', kind: 'board', unit: 'ks', price: 1900, t: 18 },
+      { code: '133602', name: 'ABSB H3734 ST9 Ořech Dijon přírodní 23/0,8', kind: 'band', unit: 'm', price: 14.13, t: 0.8 },
+      { code: '00694', name: 'MDFL 1STR 101 SM Front White 2800/2070/25', kind: 'board', unit: 'ks', price: 3012.08, t: 25 },
+    ] as const
+    const codes = (q: string, kind: 'board' | 'band') => searchCatalog([...items], q, kind).map((x) => x.code)
+    expect(codes('orech dijon 18', 'board')).toEqual(['108999'])
+    expect(codes('h3734', 'band')).toEqual(['133602'])
+    expect(codes('00694', 'board')).toEqual(['00694'])
+    // exact code beats a name match
+    expect(codes('108646', 'board')[0]).toBe('108646')
+    expect(codes('  ', 'board')).toEqual([])
+  })
+})
+
+describe('inserted panel grain', () => {
+  it('shelf grain runs across, partition grain up, even when shallower than deep', async () => {
+    const { insertBetween } = await import('./insert')
+    // 500 wide, 497 deep: the shelf is 464 × ~477, the longer side would be the depth
+    const p = carcass({ width: 500, height: 764, depth: 497, materialId: 'm_dtd_oak' })
+    const [l, r] = [byName(p, 'bok levý'), byName(p, 'bok pravý')]
+    const opts = { name: 'Police', materialId: 'm_dtd_oak', count: 1, placement: 'even', setbackStart: 0, setbackEnd: 20 } as const
+    const shelf = insertBetween(p, l.id, r.id, { ...opts, thicknessAxis: 'y' })
+    if (typeof shelf === 'string') throw new Error(shelf)
+    expect(shelf.project.panels.find((x) => x.id === shelf.newIds[0])!.grainAxis).toBe('x')
+    const [b, t] = [byName(p, 'dno'), byName(p, 'strop')]
+    const part = insertBetween(p, b.id, t.id, { ...opts, name: 'Příčka', thicknessAxis: 'x' })
+    if (typeof part === 'string') throw new Error(part)
+    expect(part.project.panels.find((x) => x.id === part.newIds[0])!.grainAxis).toBe('y')
+  })
+})
+
+describe('tape measure', () => {
+  it('snaps onto panel faces, edges and room walls within the threshold', async () => {
+    const { snapPlanes, snapToPlanes } = await import('./measure')
+    const p = carcass({ width: 600, height: 720, depth: 560 })
+    const planes = snapPlanes(p.panels, { ...DEFAULT_ROOM, enabled: true, width: 3000, depth: 2000 })
+    // near the inner face of the left side (x 18) and the top of the bottom (y 18): onto both
+    expect(snapToPlanes({ x: 21, y: 15, z: 300 }, planes, 5)).toEqual({ x: 18, y: 18, z: 300 })
+    // room wall
+    expect(snapToPlanes({ x: 2996, y: 400, z: 300 }, planes, 5).x).toBe(3000)
+  })
+
+  it('measures along one axis, preferring the normal of the face pointed at', async () => {
+    const { tapeAxis, tapeEnd } = await import('./measure')
+    const from = { x: 18, y: 300, z: 280 }
+    // seen from the front: depth does not show on screen
+    const front = (v: { x: number; y: number }): [number, number] => [v.x, -v.y]
+    // inner width: pointing at the right side (normal x) a bit higher up
+    expect(tapeAxis(from, { x: 582, y: 500, z: 300 }, 'x', null, front)).toBe('x')
+    // up to a shelf's front edge (normal z) far in front of the start on the back: height
+    expect(tapeAxis({ x: 300, y: 702, z: 3 }, { x: 320, y: 400, z: 560 }, 'z', null, front)).toBe('y')
+    // the shelf underside (normal y) beats a slightly longer move sideways
+    expect(tapeAxis({ x: 100, y: 18, z: 300 }, { x: 400, y: 200, z: 300 }, 'y', null, front)).toBe('y')
+    expect(tapeAxis(from, { x: 582, y: 600, z: 300 }, 'x', 'y')).toBe('y')
+    expect(tapeEnd(from, { x: 582, y: 600, z: 300 }, 'x')).toEqual({ x: 582, y: 300, z: 280 })
+  })
+
+  it('hits the far inner wall of the room, not the near one seen from outside', async () => {
+    const { roomHit } = await import('./measure')
+    const room = { ...DEFAULT_ROOM, enabled: true, width: 3000, depth: 2000, height: 2600 }
+    room.walls = { left: true, right: true, back: true, front: true }
+    // camera in front of the room looking straight at the back wall
+    const hit = roomHit({ x: 1500, y: 1000, z: 5000 }, { x: 0, y: 0, z: -1 }, room)
+    expect(hit).toEqual({ point: { x: 1500, y: 1000, z: 0 }, normal: 'z' })
+    expect(roomHit({ x: 1500, y: 1000, z: 5000 }, { x: 0, y: 0, z: -1 }, { ...room, enabled: false })).toBeNull()
   })
 })

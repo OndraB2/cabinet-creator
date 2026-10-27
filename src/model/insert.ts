@@ -14,7 +14,10 @@ export interface InsertOptions {
   /** 'at': a single panel whose thickness-axis position is `at` (e.g. pasted at a fixed height). */
   placement: 'even' | 'start' | 'end' | 'at'
   at?: number
-  /** Grain direction of the new panels; defaults to their longer side. */
+  /**
+   * Grain direction of the new panels; defaults to across the cabinet for a shelf and up for a
+   * partition (not the longer side: a shallow partition would get its grain front to back).
+   */
   grainAxis?: Axis
   /** Shortening at the start/end of the remaining axis (e.g. back/front for a shelf). */
   setbackStart: number
@@ -48,6 +51,9 @@ function freeIntervals(lo: number, hi: number, blocked: [number, number][]): [nu
   if (hi - cursor > EPS) free.push([cursor, hi])
   return free
 }
+
+/** Shelves: grain across the cabinet; partitions: up. Backs take their longer side. */
+const DEFAULT_GRAIN: Record<Axis, Axis | undefined> = { y: 'x', x: 'y', z: undefined }
 
 /**
  * Insert one or more panels into the gap between two parallel panels (shelves between sides,
@@ -149,7 +155,7 @@ export function insertBetween(input: Project, aId: string, bId: string, opts: In
     pos[R] = r0
     size[R] = r1 - r0
     const name = opts.names?.[i] ?? (n > 1 ? `${opts.name} ${i + 1}` : opts.name)
-    const panel = makePanel(name, material.id, T, pos, size, opts.grainAxis)
+    const panel = makePanel(name, material.id, T, pos, size, opts.grainAxis ?? DEFAULT_GRAIN[T])
     if (opts.frontBandId && T !== 'z') panel.edges['z+'] = opts.frontBandId
     project.panels.push(panel)
     newIds.push(panel.id)

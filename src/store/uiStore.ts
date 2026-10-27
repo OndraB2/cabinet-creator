@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Drawer, Panel, Vec3 } from '../model/types'
+import type { Axis, Drawer, Panel, Vec3 } from '../model/types'
 import type { ClipItem, InsideKind, PlacePlan, PlacePrefs } from '../model/place'
 import type { Refs } from '../model/drawers'
 
@@ -14,6 +14,15 @@ function loadHidden(): string[] {
     return []
   }
 }
+
+/** A finished tape measurement: from `from` along `axis` to `to` (equal in the other axes). */
+export interface Tape {
+  from: Vec3
+  to: Vec3
+  axis: Axis
+}
+
+export const MAX_TAPES = 12
 
 export type ViewPreset = '3d' | 'front' | 'side' | 'top'
 export type Dialog = null | 'carcass' | 'insert' | 'materials' | 'drawer' | 'room'
@@ -57,6 +66,10 @@ interface UiState {
   doorPrefs: Partial<Drawer>
   /** Panels hidden in the 3D view (view state only: they stay in the project and cut list). */
   hidden: string[]
+  /** Tape measure tool: axis locked with X/Y/Z (null = automatic) and the finished measurements. */
+  measuring: boolean
+  measureLock: Axis | null
+  tapes: Tape[]
 
   select(id: string, additive: boolean): void
   setSelection(ids: string[]): void
@@ -67,6 +80,10 @@ interface UiState {
   notify(text: string, kind?: 'error' | 'info'): void
   setDrag(drag: UiState['drag']): void
   setPlacing(kind: UiState['placing']): void
+  setMeasuring(on: boolean): void
+  setMeasureLock(axis: Axis | null): void
+  addTape(tape: Tape): void
+  clearTapes(): void
   editDrawer(d: Drawer | null, pick?: Refs): void
   setDrawerPrefs(prefs: Partial<Drawer>): void
   setDoorPrefs(prefs: Partial<Drawer>): void
@@ -95,6 +112,9 @@ export const useUiStore = create<UiState>()((set, get) => ({
   drawerPrefs: {},
   doorPrefs: {},
   hidden: loadHidden(),
+  measuring: false,
+  measureLock: null,
+  tapes: [],
   clipboard: null,
   opened: [],
 
@@ -111,7 +131,21 @@ export const useUiStore = create<UiState>()((set, get) => ({
   notify: (text, kind = 'error') => set({ toast: { text, kind, id: Date.now() } }),
   setDrag: (drag) => set({ drag }),
   setPlacing: (placing) =>
-    set(placing ? { placing, placeHover: null, selection: [] } : { placing: null, placeHover: null }),
+    set(
+      placing
+        ? { placing, placeHover: null, selection: [], measuring: false, tapes: [] }
+        : { placing: null, placeHover: null },
+    ),
+  setMeasuring: (on) =>
+    set(
+      on
+        ? { measuring: true, placing: null, placeHover: null, selection: [] }
+        : { measuring: false, measureLock: null, tapes: [] },
+    ),
+  setMeasureLock: (measureLock) => set({ measureLock }),
+  // the oldest go first: the labels are a fixed set of slots (see the tape measure view)
+  addTape: (tape) => set({ tapes: [...get().tapes, tape].slice(-MAX_TAPES) }),
+  clearTapes: () => set({ tapes: [] }),
   editDrawer: (d, pick) =>
     set(d ? { drawerDraft: d, drawerPick: pick ?? null, dialog: 'drawer' } : { drawerDraft: null, drawerPick: null, dialog: null }),
   setDrawerPrefs: (drawerPrefs) => set({ drawerPrefs }),
