@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import { Html, Line } from '@react-three/drei'
-import type { Project, Vec3 } from '../model/types'
+import type { Panel, Project, Vec3 } from '../model/types'
 import { AXES, EPS, bbox, fmt, pcenter } from '../model/geometry'
 import { AXIS_COLOR } from '../model/measure'
 import { duplicatePanels } from '../model/duplicate'
@@ -24,7 +24,7 @@ function offsetTo(base: Vec3, target: Vec3, lock: 'x' | 'y' | 'z' | null): Vec3 
  * go to; the copy is moved by the difference. Points snap like the tape measure's. In `move`
  * mode the panels themselves go there (placing a cabinet inserted from the library).
  */
-export function DuplicateTool({ project }: { project: Project }) {
+export function DuplicateTool({ project, shown }: { project: Project; shown: Panel[] }) {
   const duplicating = useUiStore((s) => s.duplicating)
   const lock = useUiStore((s) => s.measureLock)
   const get = useThree((s) => s.get)
@@ -39,12 +39,15 @@ export function DuplicateTool({ project }: { project: Project }) {
   const targets = useMemo(() => {
     const ids = duplicating?.ids ?? []
     const drawers = new Set(project.drawers.filter((d) => ids.includes(d.left)).map((d) => d.id))
-    const panels = base ? project.panels : project.panels.filter((p) => ids.includes(p.id) || (p.drawerId && drawers.has(p.drawerId)))
+    // where they show: open drawers and doors are picked on as they are drawn
+    const byId = new Map(shown.map((p) => [p.id, p]))
+    const show = (ps: Panel[]) => ps.map((p) => byId.get(p.id) ?? p)
+    const panels = base ? shown : shown.filter((p) => ids.includes(p.id) || (p.drawerId && drawers.has(p.drawerId)))
     const groups = base
-      ? groupParts(project).cabinets.map((c) => [...c.panels, ...c.drawers.flatMap((d) => d.panels)])
+      ? groupParts(project).cabinets.map((c) => show([...c.panels, ...c.drawers.flatMap((d) => d.panels)]))
       : [panels]
     return snapTargets(panels, groups)
-  }, [project, duplicating?.ids, base])
+  }, [project, shown, duplicating?.ids, base])
   const pick = (e: PointerEvent) => pickPoint(e, get(), targets, project.room, base, true)?.point ?? null
 
   usePointerTool(!!duplicating, {

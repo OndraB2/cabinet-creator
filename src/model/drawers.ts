@@ -407,6 +407,52 @@ export function hingeOf(d: Drawer, index: number): 'left' | 'right' {
   return index < n / 2 ? 'left' : 'right'
 }
 
+/** How a part of an open drawer or door leaf shows: pulled out, or swung 90° around its hinge. */
+export type OpenPose = { kind: 'slide'; out: number } | { kind: 'swing'; pivot: Vec3; angle: number }
+
+/** The pose of a part whose drawer or door leaf is open (`opened` units, see unitOf); null when closed. */
+export function openPose(project: Project, panel: Panel, opened: Set<string>): OpenPose | null {
+  const unit = panel.drawerId ? unitOf(panel.id) : null
+  const drawer = unit && opened.has(unit) ? project.drawers.find((d) => d.id === panel.drawerId) : undefined
+  if (!unit || !drawer) return null
+  if (drawer.kind === 'doors') {
+    const hinge = hingeOf(drawer, Number(unit.slice(unit.lastIndexOf('_') + 1)))
+    // Pivot on the back edge at the hinge side; the free edge swings to the front.
+    return {
+      kind: 'swing',
+      pivot: vec(hinge === 'left' ? pmin(panel, 'x') : pmax(panel, 'x'), 0, pmin(panel, 'z')),
+      angle: hinge === 'left' ? -Math.PI / 2 : Math.PI / 2,
+    }
+  }
+  const side = project.panels.find((p) => p.id === `${unit}_sideL`)
+  return { kind: 'slide', out: (side?.size.z ?? 400) * extensionShare(drawer) }
+}
+
+/**
+ * The panels where they show: parts of open drawers pulled out, open door leaves swung round –
+ * for picking points on what one sees. The project keeps them closed.
+ */
+export function shownPanels(project: Project, opened: Set<string>): Panel[] {
+  if (!opened.size) return project.panels
+  return project.panels.map((p) => {
+    const pose = openPose(project, p, opened)
+    if (!pose) return p
+    if (pose.kind === 'slide') return { ...p, pos: { ...p.pos, z: p.pos.z + pose.out } }
+    // a quarter turn about the vertical: the box stays square to the axes, x and z swap
+    const [c, s] = [Math.round(Math.cos(pose.angle)), Math.round(Math.sin(pose.angle))]
+    const turn = (x: number, z: number) => [
+      pose.pivot.x + (x - pose.pivot.x) * c + (z - pose.pivot.z) * s,
+      pose.pivot.z - (x - pose.pivot.x) * s + (z - pose.pivot.z) * c,
+    ]
+    const [[ax, az], [bx, bz]] = [turn(pmin(p, 'x'), pmin(p, 'z')), turn(pmax(p, 'x'), pmax(p, 'z'))]
+    return {
+      ...p,
+      pos: { ...p.pos, x: Math.min(ax, bx), z: Math.min(az, bz) },
+      size: { ...p.size, x: Math.abs(bx - ax), z: Math.abs(bz - az) },
+    }
+  })
+}
+
 /** Space left between inset doors and the shelves behind them. */
 export const DOOR_CLEARANCE = 2
 

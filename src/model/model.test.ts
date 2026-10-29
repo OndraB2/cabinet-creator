@@ -10,7 +10,7 @@ import { centerInRoom, snapDelta, movedProject } from './snapping'
 import { clearGaps } from './measure'
 import { evalExpr } from './expr'
 import { copyInside, pasteInside, planAt, type ClipItem, type InsideKind } from './place'
-import { allUnits, buildDrawer, cabinetSpan, defaultDrawer, extensionShare, findCompartment, hingeOf, unitOf } from './drawers'
+import { allUnits, buildDrawer, cabinetSpan, defaultDrawer, shownPanels, extensionShare, findCompartment, hingeOf, unitOf } from './drawers'
 import { carcassOf, partName, renameCabinet, wholeCabinet } from './names'
 import { drawerPartName, groupParts, shortName } from './groups'
 import { duplicatePanels } from './duplicate'
@@ -1231,5 +1231,27 @@ describe('whole cabinet selection', () => {
     expect(wholeCabinet(p, carcassIds)).toHaveLength(6)
     expect(wholeCabinet(p, carcassIds.slice(1))).toBeNull()
     expect(wholeCabinet(p, [carcassIds[0]])).toBeNull()
+  })
+})
+
+describe('open drawers and doors where they show', () => {
+  it('a drawer pulls out by its length, a door swings to the front around its hinge', () => {
+    const p0 = carcass({ back: 'overlay', shelves: 0 })
+    const refs = findCompartment(p0, vec(300, 300, 300))!
+    const drawers = solve({ ...p0, drawers: [defaultDrawer(p0, refs, { name: 'Šuplík', count: 1 })] }).project
+    const front = drawers.panels.find((x) => x.id.endsWith('_front'))!
+    const side = drawers.panels.find((x) => x.id.endsWith('_sideL'))!
+    const out = shownPanels(drawers, new Set([unitOf(front.id)!])).find((x) => x.id === front.id)!
+    expect(out.pos.z).toBe(front.pos.z + side.size.z)
+    expect(shownPanels(drawers, new Set()).find((x) => x.id === front.id)).toBe(front)
+
+    const doors = solve({ ...p0, drawers: [defaultDrawer(p0, refs, { name: 'Dvířka', count: 1, hinge: 'left' }, 'doors')] }).project
+    const leaf = doors.panels.find((x) => x.drawerId)!
+    const open = shownPanels(doors, new Set([unitOf(leaf.id)!])).find((x) => x.id === leaf.id)!
+    // hinged on the left back edge: now as thick across as it was deep, as deep as it was wide
+    expect(open.pos.x + open.size.x).toBeCloseTo(leaf.pos.x)
+    expect(open.size.x).toBeCloseTo(leaf.size.z)
+    expect(open.pos.z).toBeCloseTo(leaf.pos.z)
+    expect(open.size.z).toBeCloseTo(leaf.size.x)
   })
 })

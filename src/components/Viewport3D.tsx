@@ -20,11 +20,10 @@ import {
   buildDrawer,
   cabinetSpan,
   defaultDrawer,
-  extensionShare,
   findCompartment,
-  hingeOf,
+  openPose,
   sameRefs,
-  unitOf,
+  shownPanels,
 } from '../model/drawers'
 import { cabinetOf } from '../model/names'
 import { insertBetween } from '../model/insert'
@@ -574,23 +573,17 @@ function OpenTransform({
   opened: Set<string>
   children: ReactNode
 }) {
-  const unit = panel.drawerId ? unitOf(panel.id) : null
-  const drawer = unit && opened.has(unit) ? project.drawers.find((d) => d.id === panel.drawerId) : undefined
-  if (!unit || !drawer) return <>{children}</>
-
-  if (drawer.kind === 'doors') {
-    const hinge = hingeOf(drawer, Number(unit.slice(unit.lastIndexOf('_') + 1)))
-    // Pivot on the back edge at the hinge side; the free edge swings to the front.
-    const pivot: THREE.Vector3Tuple = [hinge === 'left' ? pmin(panel, 'x') : pmax(panel, 'x'), 0, pmin(panel, 'z')]
+  const pose = openPose(project, panel, opened)
+  if (!pose) return <>{children}</>
+  if (pose.kind === 'swing') {
+    const pivot: THREE.Vector3Tuple = [pose.pivot.x, 0, pose.pivot.z]
     return (
-      <group position={pivot} rotation={[0, hinge === 'left' ? -Math.PI / 2 : Math.PI / 2, 0]}>
+      <group position={pivot} rotation={[0, pose.angle, 0]}>
         <group position={[-pivot[0], 0, -pivot[2]]}>{children}</group>
       </group>
     )
   }
-  const side = project.panels.find((p) => p.id === `${unit}_sideL`)
-  const out = (side?.size.z ?? 400) * extensionShare(drawer)
-  return <group position={[0, 0, out]}>{children}</group>
+  return <group position={[0, 0, pose.out]}>{children}</group>
 }
 
 export function Viewport3D() {
@@ -606,6 +599,8 @@ export function Viewport3D() {
   const hidden = useMemo(() => new Set(hiddenIds), [hiddenIds])
   const openedIds = useUiStore((s) => s.opened)
   const opened = useMemo(() => new Set(openedIds), [openedIds])
+  // points are picked on what one sees: open drawers pulled out, open doors swung round
+  const shown = useMemo(() => shownPanels(project, opened), [project, opened])
 
   const onPanelClick = (panel: Panel) => (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
@@ -684,8 +679,8 @@ export function Viewport3D() {
         <RoomView room={project.room} />
         <Measures project={project} />
         <PlacePreview />
-        <TapeMeasure panels={project.panels.filter((p) => !hidden.has(p.id))} room={project.room} />
-        <DuplicateTool project={project} />
+        <TapeMeasure panels={shown.filter((p) => !hidden.has(p.id))} room={project.room} />
+        <DuplicateTool project={project} shown={shown} />
       </Canvas>
     </div>
   )
