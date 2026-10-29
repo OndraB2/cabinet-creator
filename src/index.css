@@ -262,6 +262,10 @@ input[type='color'] {
 .viewport-canvas--placing {
   cursor: crosshair;
 }
+.place-bar .muted {
+  color: var(--muted);
+  font-size: 12px;
+}
 .place-bar {
   position: absolute;
   top: 50px;

@@ -3,7 +3,7 @@ import { useThree } from '@react-three/fiber'
 import { Html, Line } from '@react-three/drei'
 import type { Project, Vec3 } from '../model/types'
 import { AXES, EPS, bbox, fmt, pcenter } from '../model/geometry'
-import { AXIS_COLOR, snapPlanes } from '../model/measure'
+import { AXIS_COLOR } from '../model/measure'
 import { duplicatePanels } from '../model/duplicate'
 import { movedProject } from '../model/snapping'
 import { groupParts } from '../model/groups'
@@ -11,7 +11,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { handleResult } from '../store/actions'
 import { Dot } from './TapeMeasure'
-import { groupCorners, panelCorners, pickPoint, tuple, usePointerTool } from './pointPick'
+import { pickPoint, snapTargets, tuple, usePointerTool } from './pointPick'
 
 /** Move from the base point to `target`, only along the locked axis if there is one. */
 function offsetTo(base: Vec3, target: Vec3, lock: 'x' | 'y' | 'z' | null): Vec3 {
@@ -33,19 +33,19 @@ export function DuplicateTool({ project }: { project: Project }) {
   if (!duplicating && hover) setHover(null)
 
   const base = duplicating?.base ?? null
-  // The base point snaps to the panels being copied – with the fronts and doors of their
-  // drawers, the corners one sees – the target to everything. The outer corners of whole
+  // The base point catches on the panels being copied – with the fronts and doors of their
+  // drawers, the corners one sees – the target on everything. The outer corners of whole
   // cabinets come first: putting a cabinet corner to corner is the usual aim.
-  const snap = useMemo(() => {
+  const targets = useMemo(() => {
     const ids = duplicating?.ids ?? []
     const drawers = new Set(project.drawers.filter((d) => ids.includes(d.left)).map((d) => d.id))
     const panels = base ? project.panels : project.panels.filter((p) => ids.includes(p.id) || (p.drawerId && drawers.has(p.drawerId)))
     const groups = base
       ? groupParts(project).cabinets.map((c) => [...c.panels, ...c.drawers.flatMap((d) => d.panels)])
       : [panels]
-    return { planes: snapPlanes(panels, base ? project.room : undefined), corners: [groupCorners(groups), panelCorners(panels)] }
+    return snapTargets(panels, groups)
   }, [project, duplicating?.ids, base])
-  const pick = (e: PointerEvent) => pickPoint(e, get(), snap.planes, project.room, base, snap.corners, true)?.point ?? null
+  const pick = (e: PointerEvent) => pickPoint(e, get(), targets, project.room, base, true)?.point ?? null
 
   usePointerTool(!!duplicating, {
     move: (e) => setHover(pick(e)),

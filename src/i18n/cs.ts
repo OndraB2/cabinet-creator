@@ -144,7 +144,8 @@ export const cs = {
   },
 
   measure: {
-    title: 'Body se přichytí ke stěnám desek (a místnosti). Měří se jen podél jedné osy; pravé tlačítko zruší rozměřený začátek.',
+    title: 'Body se chytají na rohy a hrany desek; s podrženým Ctrl kamkoli volně (i na stěnu místnosti). Měří se jen podél jedné osy; pravé tlačítko zruší rozměřený začátek.',
+    freeHint: 'Ctrl = libovolný bod',
     label: 'Metr:',
     hint: 'klikni na začátek a konec',
     last: 'poslední',
@@ -157,7 +158,7 @@ export const cs = {
     label: 'Duplikovat:',
     pickBase: 'klikni na výchozí bod na vybraných dílech',
     pickTarget: 'klikni, kam výchozí bod přesunout',
-    hint: 'Body se přichytí k plochám, hranám a rohům desek. Pravé tlačítko vybere výchozí bod znovu.',
+    hint: 'Body se chytají na rohy a hrany skříněk a desek; s podrženým Ctrl kamkoli volně. Pravé tlačítko vybere výchozí bod znovu.',
     axisTitle: 'Posun jen podél jedné osy (klávesy X / Y / Z, znovu = volně)',
     free: 'Volně',
     selectFirst: 'Nejdřív vyber díly, které chceš duplikovat.',

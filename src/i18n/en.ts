@@ -141,7 +141,8 @@ export const en: Messages = {
   },
 
   measure: {
-    title: 'Points snap to board faces (and the room). Measures along one axis only; the right button cancels a started measurement.',
+    title: 'Points catch on board corners and edges; with Ctrl held, anywhere (the room walls too). Measures along one axis only; the right button cancels a started measurement.',
+    freeHint: 'Ctrl = any point',
     label: 'Tape:',
     hint: 'click the start and the end',
     last: 'last',
@@ -154,7 +155,7 @@ export const en: Messages = {
     label: 'Duplicate:',
     pickBase: 'click a base point on the selected parts',
     pickTarget: 'click where the base point should go',
-    hint: 'Points snap to board faces, edges and corners. The right button picks the base point again.',
+    hint: 'Points catch on the corners and edges of cabinets and boards; with Ctrl held, anywhere. The right button picks the base point again.',
     axisTitle: 'Move along one axis only (keys X / Y / Z, again = free)',
     free: 'Free',
     selectFirst: 'First select the parts you want to duplicate.',

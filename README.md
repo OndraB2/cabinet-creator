@@ -64,10 +64,12 @@ pnpm build      # statická verze do dist/
   pokračuje průletem dál, nikdy pod podlahu). Dvojklik na desku nebo podlahu nastaví střed otáčení;
   dvojklik na skříňku ji navíc vybere celou.
 - Šipkami se deska posouvá a přichytává k plochám ostatních desek.
-- **Metr** (klávesa **M**): klikni na začátek a konec – měří se jen podél osy X, Y nebo Z a body se přichytí ke
-  stěnám desek, hranám a rohům (se zapnutou místností i k jejím stěnám). Osa se vybere podle směru tahu, přednost má
-  kolmice na stěnu, na kterou ukazuješ; **X / Y / Z** osu zamkne (znovu = automaticky). Pravé tlačítko zruší začátek,
-  míry zůstanou vidět do **Esc**.
+- **Metr** (klávesa **M**): klikni na začátek a konec – měří se jen podél osy X, Y nebo Z. Osa se vybere podle směru
+  tahu, přednost má kolmice na stěnu, na kterou ukazuješ; **X / Y / Z** osu zamkne (znovu = automaticky). Pravé
+  tlačítko zruší začátek, míry zůstanou vidět do **Esc**.
+- **Chytání bodů** (metr, Posunout, Duplikovat, umístění z knihovny): bod se chytá jen na **viditelné rohy a hrany**
+  skříněk a desek (ne na ty schované za jinou deskou); s podrženým **Ctrl** zvolíš libovolný bod volně – na ploše
+  desky, podlaze nebo stěně místnosti. Hrany (ABS) se při tom skryjí, rozměry desek zůstanou.
 - **Místnost…**: jednoduchá obdélníková místnost (šířka, hloubka, výška, které stěny zobrazit) s **okny a
   dveřmi** (stěna, vzdálenost od rohu – u zadní/přední stěny od levé, u bočních od zadní –, šířka, výška, parapet). Skříně se při
   posouvání přichytí ke stěnám, podlaze i okrajům oken a dveří, nové skříně se staví hned vedle sebe od levého zadního rohu. Stěnou

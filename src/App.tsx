@@ -91,6 +91,7 @@ function MeasureBar() {
             · {t.last} <strong style={{ color: AXIS_COLOR[last.axis] }}>{fmt(Math.abs(last.to[last.axis] - last.from[last.axis]))} mm</strong>
           </>
         )}
+        <span className="muted"> · {t.freeHint}</span>
       </span>
       <span className="segmented" title={t.axisTitle}>
         <button aria-pressed={lock === null} onClick={() => ui.setMeasureLock(null)}>
@@ -115,7 +116,7 @@ function MeasureBar() {
 function DuplicateBar() {
   const duplicating = useUiStore((s) => s.duplicating)
   const lock = useUiStore((s) => s.measureLock)
-  const { common, duplicate: t } = useT()
+  const { common, measure, duplicate: t } = useT()
   const ui = useUiStore.getState()
   if (!duplicating) return null
   return (
@@ -131,6 +132,7 @@ function DuplicateBar() {
             {duplicating.base ? (duplicating.mode === 'move' ? t.moveTarget : t.pickTarget) : t.pickBase}
           </>
         )}
+        <span className="muted"> · {measure.freeHint}</span>
       </span>
       <span className="segmented" title={t.axisTitle}>
         <button aria-pressed={lock === null} onClick={() => ui.setMeasureLock(null)}>

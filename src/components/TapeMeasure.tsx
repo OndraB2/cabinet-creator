@@ -4,9 +4,9 @@ import { useThree } from '@react-three/fiber'
 import { Html, Line } from '@react-three/drei'
 import type { Panel, Room, Vec3 } from '../model/types'
 import { AXES, fmt } from '../model/geometry'
-import { AXIS_COLOR, snapPlanes, tapeAxis, tapeEnd } from '../model/measure'
+import { AXIS_COLOR, tapeAxis, tapeEnd } from '../model/measure'
 import { MAX_TAPES, useUiStore, type Tape } from '../store/uiStore'
-import { pickPoint, screenOf, tuple, usePointerTool, type PointHit } from './pointPick'
+import { pickPoint, screenOf, snapTargets, tuple, usePointerTool, type PointHit } from './pointPick'
 
 const mid = (a: Vec3, b: Vec3): THREE.Vector3Tuple => [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2]
 const length = (t: Tape) => Math.abs(t.to[t.axis] - t.from[t.axis])
@@ -62,8 +62,8 @@ export function TapeMeasure({ panels, room }: { panels: Panel[]; room: Room | un
     setHover(null)
   }
 
-  const planes = useMemo(() => snapPlanes(panels, room), [panels, room])
-  const pick = (e: PointerEvent) => pickPoint(e, get(), planes, room, from)
+  const targets = useMemo(() => snapTargets(panels), [panels])
+  const pick = (e: PointerEvent) => pickPoint(e, get(), targets, room, from)
 
   usePointerTool(measuring, {
     move: (e) => setHover(pick(e)),
