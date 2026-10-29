@@ -1,0 +1,108 @@
+import { useMemo, useState } from 'react'
+import { useThree } from '@react-three/fiber'
+import { Html, Line } from '@react-three/drei'
+import type { Project, Vec3 } from '../model/types'
+import { AXES, EPS, bbox, fmt, pcenter } from '../model/geometry'
+import { AXIS_COLOR, snapPlanes } from '../model/measure'
+import { duplicatePanels } from '../model/duplicate'
+import { useProjectStore } from '../store/projectStore'
+import { useUiStore } from '../store/uiStore'
+import { handleResult } from '../store/actions'
+import { Dot } from './TapeMeasure'
+import { panelCorners, pickPoint, tuple, usePointerTool } from './pointPick'
+
+/** Move from the base point to `target`, only along the locked axis if there is one. */
+function offsetTo(base: Vec3, target: Vec3, lock: 'x' | 'y' | 'z' | null): Vec3 {
+  const d = { x: target.x - base.x, y: target.y - base.y, z: target.z - base.z }
+  return lock ? { x: 0, y: 0, z: 0, [lock]: d[lock] } : d
+}
+
+/**
+ * Duplicating with a base point: click a point on the selected panels, then the point it should
+ * go to; the copy is moved by the difference. Points snap like the tape measure's.
+ */
+export function DuplicateTool({ project }: { project: Project }) {
+  const duplicating = useUiStore((s) => s.duplicating)
+  const lock = useUiStore((s) => s.measureLock)
+  const get = useThree((s) => s.get)
+  const [hover, setHover] = useState<Vec3 | null>(null)
+
+  if (!duplicating && hover) setHover(null)
+
+  const base = duplicating?.base ?? null
+  // The base point snaps to the panels being copied, the target to everything.
+  const snap = useMemo(() => {
+    const ids = duplicating?.ids ?? []
+    const panels = base ? project.panels : project.panels.filter((p) => ids.includes(p.id))
+    return { planes: snapPlanes(panels, base ? project.room : undefined), corners: panelCorners(panels) }
+  }, [project, duplicating?.ids, base])
+  const pick = (e: PointerEvent) => pickPoint(e, get(), snap.planes, project.room, base, snap.corners, true)?.point ?? null
+
+  usePointerTool(!!duplicating, {
+    move: (e) => setHover(pick(e)),
+    click(e) {
+      const ui = useUiStore.getState()
+      const point = pick(e)
+      if (!duplicating || !point) return
+      if (!base) {
+        ui.setDuplicating({ ...duplicating, base: point })
+        return
+      }
+      const offset = offsetTo(base, point, ui.measureLock)
+      if (AXES.every((a) => Math.abs(offset[a]) < EPS)) return
+      ui.setDuplicating(null)
+      handleResult(useProjectStore.getState().duplicatePanels(duplicating.ids, offset))
+    },
+    // back to picking the base point
+    rightClick: () => duplicating && useUiStore.getState().setDuplicating({ ...duplicating, base: null }),
+    leave: () => setHover(null),
+  })
+
+  const offset = base && hover ? offsetTo(base, hover, lock) : null
+  const offsetKey = offset && AXES.map((a) => Math.round(offset[a] * 10)).join()
+  const preview = useMemo(() => {
+    if (!duplicating || !offset) return []
+    const before = new Set(project.panels.map((p) => p.id))
+    return duplicatePanels(project, duplicating.ids, offset).project.panels.filter((p) => !before.has(p.id))
+    // offset changes identity on every move; its rounded key is what matters
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, duplicating, offsetKey])
+  const box = bbox(preview)
+  const end = base && offset ? { x: base.x + offset.x, y: base.y + offset.y, z: base.z + offset.z } : null
+  const moved = offset ? AXES.filter((a) => Math.abs(offset[a]) >= 0.05) : []
+
+  return (
+    <>
+      {preview.map((p) => (
+        <mesh key={p.id} position={[pcenter(p, 'x'), pcenter(p, 'y'), pcenter(p, 'z')]} raycast={() => null}>
+          <boxGeometry args={[p.size.x, p.size.y, p.size.z]} />
+          <meshBasicMaterial color="#2f9e44" transparent opacity={0.4} depthWrite={false} />
+        </mesh>
+      ))}
+      {base && end && (
+        <Line
+          points={[tuple(base), tuple(end)]}
+          color={lock ? AXIS_COLOR[lock] : '#2b8a3e'}
+          lineWidth={2}
+          dashed
+          dashSize={10}
+          gapSize={6}
+          depthTest={false}
+          renderOrder={10}
+        />
+      )}
+      <Html
+        position={box ? [(box.min.x + box.max.x) / 2, box.max.y, box.max.z] : [0, 0, 0]}
+        center
+        zIndexRange={[20, 0]}
+        style={{ pointerEvents: 'none', display: box && moved.length ? undefined : 'none' }}
+      >
+        <div className="dim-label dim-label--place">
+          {moved.map((a) => `${a.toUpperCase()} ${offset![a] > 0 ? '+' : ''}${fmt(offset![a])}`).join('  ')}
+        </div>
+      </Html>
+      <Dot at={duplicating ? base : null} kind="start" />
+      <Dot at={duplicating ? (end ?? hover) : null} kind="hover" />
+    </>
+  )
+}

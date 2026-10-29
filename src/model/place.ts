@@ -2,6 +2,7 @@ import type { Axis, Panel, Project, Vec3 } from './types'
 import { EPS, bbox, otherAxis, pmax, pmin } from './geometry'
 import { insertBetween, type InsertOptions } from './insert'
 import { cabinetOf, partName, uniqueNames } from './names'
+import { tr } from '../i18n'
 
 export type InsideKind = 'shelf' | 'partition'
 
@@ -20,10 +21,10 @@ export interface PlacePlan {
   options: InsertOptions
 }
 
-const KIND: Record<InsideKind, { thickness: Axis; between: Axis; name: string }> = {
+const KIND: Record<InsideKind, { thickness: Axis; between: Axis; name: 'shelf' | 'partition' }> = {
   // A shelf spans between sides/partitions, a partition between bottom/top/shelves.
-  shelf: { thickness: 'y', between: 'x', name: 'police' },
-  partition: { thickness: 'x', between: 'y', name: 'příčka' },
+  shelf: { thickness: 'y', between: 'x', name: 'shelf' },
+  partition: { thickness: 'x', between: 'y', name: 'partition' },
 }
 
 /**
@@ -41,7 +42,7 @@ export function planAt(project: Project, point: Vec3, kind: InsideKind, prefs: P
   if (!lo || !hi) return null
 
   // Name and look follow the cabinet the walls belong to ("Skříňka – police").
-  const base = partName(project, lo.id, name)
+  const base = partName(project, lo.id, tr().names[name])
   const count = Math.max(1, Math.floor(prefs.count))
   const frontBandId = prefs.bandId === undefined ? lo.edges['z+'] : (prefs.bandId ?? undefined)
 
@@ -88,7 +89,7 @@ const cabinetMin = (project: Project, panelId: string) =>
 /** Copy shelves and partitions so they can be pasted into another cabinet. */
 export function copyInside(project: Project, ids: string[]): ClipItem[] | string {
   const panels = project.panels.filter((p) => ids.includes(p.id) && !p.drawerId)
-  if (panels.length === 0) return 'Vyber police nebo příčky, které chceš zkopírovat.'
+  if (panels.length === 0) return tr().errors.selectToCopy
   const items: ClipItem[] = []
   for (const p of panels) {
     const kind = kindOf(p)
@@ -96,7 +97,7 @@ export function copyInside(project: Project, ids: string[]): ClipItem[] | string
     // Sides, bottom and top form the outside of the cabinet; only inner parts can be copied.
     const box = bbox(cabinetOf(project, p.id).filter((x) => !x.drawerId))!
     const outer = T !== null && (pmin(p, T) <= box.min[T] + EPS || pmax(p, T) >= box.max[T] - EPS)
-    if (!kind || !T || outer) return `„${p.name}“ není police ani příčka – do jiné skříně jde kopírovat jen ty.`
+    if (!kind || !T || outer) return tr().errors.notShelf(p.name)
     // Front setback: how far the part stays behind the walls it spans between.
     const wall = project.joints
       .filter((j) => j.butt === p.id && j.axis === KIND[kind].between)
@@ -121,7 +122,7 @@ export function copyInside(project: Project, ids: string[]): ClipItem[] | string
  */
 export function pasteInside(input: Project, point: Vec3, items: ClipItem[]): { project: Project; newIds: string[] } | string {
   const target = planAt(input, point, items[0].kind, { count: 1, setback: 0, bandId: undefined })
-  if (!target) return 'Najeď do skříně, kam díly vložit.'
+  if (!target) return tr().errors.pointIntoCabinet
   const min = cabinetMin(input, target.a)
   let project = input
   const newIds: string[] = []
@@ -131,7 +132,7 @@ export function pasteInside(input: Project, point: Vec3, items: ClipItem[]): { p
     const at = min[T] + item.offset
     const p = { ...point, [T]: at + thickness / 2 }
     const plan = planAt(project, p, item.kind, { count: 1, setback: item.setback, bandId: item.frontBandId ?? null })
-    if (!plan) return 'Díl by byl mimo skříň – je nižší nebo užší než ta původní.'
+    if (!plan) return tr().errors.outsideCabinet
     const r = insertBetween(project, plan.a, plan.b, {
       ...plan.options,
       materialId: item.materialId,

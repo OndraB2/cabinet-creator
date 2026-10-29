@@ -6,6 +6,7 @@ import { exportCutListCsv, exportDemosCsv, missingCodes } from '../io/files'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { NumInput } from './NumInput'
+import { locale, useT } from '../i18n'
 
 function BandCell({ band }: { band: EdgeBand | null }) {
   if (!band) return <td className="band band--none">–</td>
@@ -21,17 +22,15 @@ export function CutListView() {
   const project = useProjectStore((s) => s.project)
   const updateSettings = useProjectStore((s) => s.updateSettings)
   const { setTab, setSelection } = useUiStore()
+  const { common, cutList: t } = useT()
   const list = useMemo(() => buildCutList(project), [project])
 
   return (
     <div className="cutlist">
       <div className="cutlist__head">
         <div>
-          <h1>Kusovník – {project.name}</h1>
-          <p className="print-only">
-            Rozměry v mm. Délka = po létě (u materiálu bez léta delší strana). D1/D2 = hrany na delších stranách,
-            Š1/Š2 = hrany na kratších stranách.
-          </p>
+          <h1>{t.title(project.name)}</h1>
+          <p className="print-only">{t.printNote}</p>
         </div>
         <div className="cutlist__actions no-print">
           <label className="check">
@@ -40,10 +39,10 @@ export function CutListView() {
               checked={project.settings.deductBanding}
               onChange={(e) => updateSettings({ deductBanding: e.target.checked })}
             />
-            Odečítat tloušťku hrany od nářezu
+            {t.deductBanding}
           </label>
-          <label className="check" title="Přidá materiál na každou olepenou hranu (předfrézování na olepovačce)">
-            Přídavek na předfrézování
+          <label className="check" title={t.premillTitle}>
+            {t.premill}
             <NumInput
               value={project.settings.premillAllowance}
               min={0}
@@ -51,7 +50,7 @@ export function CutListView() {
             />
           </label>
           <button onClick={() => exportCutListCsv(project, list)} disabled={!list.groups.length}>
-            Stáhnout CSV
+            {t.downloadCsv}
           </button>
           <button
             onClick={() => {
@@ -59,56 +58,55 @@ export function CutListView() {
               if (missing.length)
                 useUiStore
                   .getState()
-                  .notify(`Bez kódu sortimentu: ${missing.join(', ')} – doplň v Materiály (export proběhl).`, 'info')
+                  .notify(t.missingCodes(missing.join(', ')), 'info')
               exportDemosCsv(project, list)
             }}
             disabled={!list.groups.length}
-            title="Objednávka nářezu pro Demos: hotové rozměry, kódy sortimentu desek a hran"
+            title={t.demosTitle}
           >
-            Export Demos
+            {t.demos}
           </button>
           <button className="primary" onClick={() => window.print()} disabled={!list.groups.length}>
-            Tisk / PDF
+            {t.print}
           </button>
         </div>
       </div>
 
       {list.groups.length === 0 ? (
-        <p className="hint">Projekt zatím nemá žádné desky.</p>
+        <p className="hint">{t.empty}</p>
       ) : (
         <>
           <table className="table">
             <thead>
               <tr>
-                <th rowSpan={2}>Č.</th>
-                <th rowSpan={2}>Název</th>
-                <th rowSpan={2}>Materiál</th>
+                <th rowSpan={2}>{t.no}</th>
+                <th rowSpan={2}>{common.name}</th>
+                <th rowSpan={2}>{common.material}</th>
                 <th colSpan={2} className="group">
-                  Nářez
+                  {t.cut}
                 </th>
                 <th rowSpan={2} className="num">
-                  Tl.
+                  {t.thicknessShort}
                 </th>
                 <th colSpan={4} className="group">
-                  Hrany (mm)
+                  {t.edgesMm}
                 </th>
-                <th rowSpan={2}>Léto</th>
+                <th rowSpan={2}>{t.grain}</th>
                 <th colSpan={2} className="group">
-                  Hotový díl
+                  {t.finished}
                 </th>
                 <th rowSpan={2} className="num">
-                  Ks
+                  {t.pcs}
                 </th>
               </tr>
               <tr>
-                <th className="num">Délka</th>
-                <th className="num">Šířka</th>
-                <th>D1</th>
-                <th>D2</th>
-                <th>Š1</th>
-                <th>Š2</th>
-                <th className="num">Délka</th>
-                <th className="num">Šířka</th>
+                <th className="num">{t.length}</th>
+                <th className="num">{t.width}</th>
+                {[...t.edgeLength, ...t.edgeWidth].map((e) => (
+                  <th key={e}>{e}</th>
+                ))}
+                <th className="num">{t.length}</th>
+                <th className="num">{t.width}</th>
               </tr>
             </thead>
             <tbody>
@@ -119,7 +117,7 @@ export function CutListView() {
                     setSelection(g.panelIds)
                     setTab('design')
                   }}
-                  title="Zobrazit v návrhu"
+                  title={t.showInDesign}
                 >
                   <td>{i + 1}</td>
                   <td className="names">{g.names.join(', ')}</td>
@@ -131,7 +129,7 @@ export function CutListView() {
                   <BandCell band={g.edgesLength[1]} />
                   <BandCell band={g.edgesWidth[0]} />
                   <BandCell band={g.edgesWidth[1]} />
-                  <td>{g.grain ? '↔ po délce' : ''}</td>
+                  <td>{g.grain ? `↔ ${t.alongLength}` : ''}</td>
                   <td className="num muted">{fmt(g.length)}</td>
                   <td className="num muted">{fmt(g.width)}</td>
                   <td className="num strong">{g.count}</td>
@@ -142,14 +140,14 @@ export function CutListView() {
 
           <div className="summary">
             <section>
-              <h3>Materiál</h3>
+              <h3>{t.materialsHeading}</h3>
               <table className="table table--compact">
                 <tbody>
                   {list.materialArea.map((m) => (
                     <tr key={m.material.id}>
                       <td>{m.material.name}</td>
-                      <td className="num">{m.parts} ks</td>
-                      <td className="num strong">{m.area.toLocaleString('cs-CZ', { maximumFractionDigits: 2 })} m²</td>
+                      <td className="num">{common.pcsCount(m.parts)}</td>
+                      <td className="num strong">{m.area.toLocaleString(locale(), { maximumFractionDigits: 2 })} m²</td>
                     </tr>
                   ))}
                 </tbody>
@@ -157,7 +155,7 @@ export function CutListView() {
             </section>
             {list.bandLength.length > 0 && (
               <section>
-                <h3>Hrany (bez prořezu)</h3>
+                <h3>{t.bandsHeading}</h3>
                 <table className="table table--compact">
                   <tbody>
                     {list.bandLength.map((b) => (
@@ -167,7 +165,7 @@ export function CutListView() {
                           {b.band.name}
                         </td>
                         <td className="num strong">
-                          {b.metres.toLocaleString('cs-CZ', { maximumFractionDigits: 2 })} bm
+                          {b.metres.toLocaleString(locale(), { maximumFractionDigits: 2 })} {t.runningMetres}
                         </td>
                       </tr>
                     ))}

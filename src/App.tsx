@@ -3,23 +3,20 @@ import { Toolbar } from './components/Toolbar'
 import { PartsList } from './components/PartsList'
 import { PropertiesPanel } from './components/PropertiesPanel'
 import { Viewport3D } from './components/Viewport3D'
+import { ViewportBoundary } from './components/ViewportBoundary'
 import { CutListView } from './components/CutListView'
 import { Dialogs } from './components/Dialogs'
 import { useProjectStore } from './store/projectStore'
 import { useUiStore, type ViewPreset } from './store/uiStore'
-import { copySelection, handleResult, startPaste } from './store/actions'
+import { copySelection, startPaste, toggleDuplicate } from './store/actions'
 import { NumInput } from './components/NumInput'
 import { allUnits, unitOf } from './model/drawers'
 import { AXIS_COLOR } from './model/measure'
 import { fmt } from './model/geometry'
 import type { Axis } from './model/types'
+import { useT } from './i18n'
 
-const VIEWS: { id: ViewPreset; label: string }[] = [
-  { id: '3d', label: '3D' },
-  { id: 'front', label: 'Zepředu' },
-  { id: 'side', label: 'Zboku' },
-  { id: 'top', label: 'Shora' },
-]
+const VIEWS: ViewPreset[] = ['3d', 'front', 'side', 'top']
 
 /** Open/close the selected drawers and doors, or all of them when none is selected. */
 function toggleOpenSelection() {
@@ -39,36 +36,37 @@ function ViewButtons() {
   const fit = useUiStore((s) => s.fit)
   const textures = useUiStore((s) => s.textures)
   const showBands = useUiStore((s) => s.showBands)
+  const t = useT().view
   return (
     <div className="view-buttons">
       {VIEWS.map((v) => (
-        <button key={v.id} aria-pressed={view === v.id} onClick={() => setView(v.id)}>
-          {v.label}
+        <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
+          {v === '3d' ? '3D' : t[v]}
         </button>
       ))}
-      <button onClick={fit} title="Zobrazit celý model">
+      <button onClick={fit} title={t.fitTitle}>
         ⤢
       </button>
       <button
         aria-pressed={textures}
         onClick={() => useUiStore.getState().setTextures(!textures)}
-        title="Dřevo a kámen podle dekoru (vypnuto = jen barvy)"
+        title={t.texturesTitle}
       >
-        Textury
+        {t.textures}
       </button>
       <button
         aria-pressed={showBands}
         onClick={() => useUiStore.getState().setShowBands(!showBands)}
-        title="Zobrazí nebo skryje hrany; díly zůstanou v hotovém rozměru včetně hran"
+        title={t.bandsTitle}
       >
-        Hrany
+        {t.bands}
       </button>
       {units.length > 0 && (
         <button
           onClick={() => useUiStore.getState().toggleOpen(anyOpen ? units.filter((u) => opened.includes(u)) : units)}
-          title="Otevře nebo zavře všechna dvířka a šuplíky (O = jen vybrané)"
+          title={t.openAllTitle}
         >
-          {anyOpen ? 'Zavřít vše' : 'Otevřít vše'}
+          {anyOpen ? t.closeAll : t.openAll}
         </button>
       )}
     </div>
@@ -79,23 +77,24 @@ function MeasureBar() {
   const measuring = useUiStore((s) => s.measuring)
   const lock = useUiStore((s) => s.measureLock)
   const tapes = useUiStore((s) => s.tapes)
+  const { common, measure: t } = useT()
   const ui = useUiStore.getState()
   if (!measuring) return null
   const last = tapes.at(-1)
   return (
     <div className="place-bar">
-      <span title="Body se přichytí ke stěnám desek (a místnosti). Měří se jen podél jedné osy; pravé tlačítko zruší rozměřený začátek.">
-        <strong>Metr:</strong> klikni na začátek a konec
+      <span title={t.title}>
+        <strong>{t.label}</strong> {t.hint}
         {last && (
           <>
             {' '}
-            · poslední <strong style={{ color: AXIS_COLOR[last.axis] }}>{fmt(Math.abs(last.to[last.axis] - last.from[last.axis]))} mm</strong>
+            · {t.last} <strong style={{ color: AXIS_COLOR[last.axis] }}>{fmt(Math.abs(last.to[last.axis] - last.from[last.axis]))} mm</strong>
           </>
         )}
       </span>
-      <span className="segmented" title="Osa měření (klávesy X / Y / Z, znovu = automaticky)">
+      <span className="segmented" title={t.axisTitle}>
         <button aria-pressed={lock === null} onClick={() => ui.setMeasureLock(null)}>
-          Auto
+          {t.auto}
         </button>
         {(['x', 'y', 'z'] as Axis[]).map((a) => (
           <button key={a} aria-pressed={lock === a} onClick={() => ui.setMeasureLock(lock === a ? null : a)} style={{ color: AXIS_COLOR[a] }}>
@@ -104,11 +103,37 @@ function MeasureBar() {
         ))}
       </span>
       <button disabled={!tapes.length} onClick={() => ui.clearTapes()}>
-        Smazat míry
+        {t.clear}
       </button>
       <button className="primary" onClick={() => ui.setMeasuring(false)}>
-        Hotovo (Esc)
+        {common.doneEsc}
       </button>
+    </div>
+  )
+}
+
+function DuplicateBar() {
+  const duplicating = useUiStore((s) => s.duplicating)
+  const lock = useUiStore((s) => s.measureLock)
+  const { common, duplicate: t } = useT()
+  const ui = useUiStore.getState()
+  if (!duplicating) return null
+  return (
+    <div className="place-bar">
+      <span title={t.hint}>
+        <strong>{t.label}</strong> {duplicating.base ? t.pickTarget : t.pickBase}
+      </span>
+      <span className="segmented" title={t.axisTitle}>
+        <button aria-pressed={lock === null} onClick={() => ui.setMeasureLock(null)}>
+          {t.free}
+        </button>
+        {(['x', 'y', 'z'] as Axis[]).map((a) => (
+          <button key={a} aria-pressed={lock === a} onClick={() => ui.setMeasureLock(lock === a ? null : a)} style={{ color: AXIS_COLOR[a] }}>
+            {a.toUpperCase()}
+          </button>
+        ))}
+      </span>
+      <button onClick={() => ui.setDuplicating(null)}>{common.cancelEsc}</button>
     </div>
   )
 }
@@ -119,15 +144,16 @@ function PlaceBar() {
   const setPrefs = useUiStore((s) => s.setPlacePrefs)
   const setPlacing = useUiStore((s) => s.setPlacing)
   const bands = useProjectStore((s) => s.project.bands)
+  const { common, place: t } = useT()
   if (!placing) return null
   if (placing === 'paste') {
     return (
       <div className="place-bar">
-        <span title="Police si zachovají výšku ode dna skříně, příčky vzdálenost od levého boku; šířka se přizpůsobí.">
-          <strong>Vložit:</strong> klikni do skříně, kam díly vložit
+        <span title={t.pasteTitle}>
+          <strong>{t.paste}</strong> {t.pasteHint}
         </span>
         <button className="primary" onClick={() => setPlacing(null)}>
-          Hotovo (Esc)
+          {common.doneEsc}
         </button>
       </div>
     )
@@ -136,46 +162,46 @@ function PlaceBar() {
     return (
       <div className="place-bar">
         {placing === 'drawer' ? (
-          <span title="Šuplíky vyplní přihrádku; počet, výsuvy, čela a dno nastavíš v dialogu.">
-            <strong>+ Šuplíky:</strong> klikni do přihrádky
+          <span title={t.drawersTitle}>
+            <strong>{t.drawers}</strong> {t.clickCompartment}
           </span>
         ) : (
-          <span title="Dvířka zakryjí celou skříň (u skříně se šuplíky jen přihrádku); upravíš v dialogu.">
-            <strong>+ Dvířka:</strong> klikni do skříně
+          <span title={t.doorsTitle}>
+            <strong>{t.doors}</strong> {t.clickCabinet}
           </span>
         )}
-        <button onClick={() => setPlacing(null)}>Zrušit (Esc)</button>
+        <button onClick={() => setPlacing(null)}>{common.cancelEsc}</button>
       </div>
     )
   }
   return (
     <div className="place-bar">
-      <span title="Rozměr se vezme z přihrádky, díly se rozmístí rovnoměrně ve volném místě.">
-        <strong>{placing === 'shelf' ? '+ Police' : '+ Příčka'}:</strong> klikni do přihrádky
+      <span title={t.insideTitle}>
+        <strong>{placing === 'shelf' ? t.shelf : t.partition}:</strong> {t.clickCompartment}
       </span>
       <label>
-        Počet
+        {common.count}
         <NumInput
           value={prefs.count}
           min={1}
-          suffix="ks"
+          suffix={common.pcs}
           onCommit={(count) => setPrefs({ count: Math.max(1, Math.floor(count)) })}
         />
       </label>
       <label>
-        Zkrátit vpředu o
+        {t.setback}
         <NumInput value={prefs.setback} min={0} onCommit={(setback) => setPrefs({ setback })} />
       </label>
       <label>
-        Přední hrana
+        {t.frontBand}
         <select
           value={prefs.bandId === undefined ? 'inherit' : (prefs.bandId ?? '')}
           onChange={(e) =>
             setPrefs({ bandId: e.target.value === 'inherit' ? undefined : e.target.value || null })
           }
         >
-          <option value="inherit">jako korpus</option>
-          <option value="">bez hrany</option>
+          <option value="inherit">{t.asCarcass}</option>
+          <option value="">{common.noBand}</option>
           {bands.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
@@ -184,7 +210,7 @@ function PlaceBar() {
         </select>
       </label>
       <button className="primary" onClick={() => setPlacing(null)}>
-        Hotovo (Esc)
+        {common.doneEsc}
       </button>
     </div>
   )
@@ -229,6 +255,7 @@ function useShortcuts() {
         if (typing) (target as HTMLElement).blur()
         if (ui.dialog === 'drawer') ui.editDrawer(null)
         else if (ui.dialog) ui.openDialog(null)
+        else if (ui.duplicating) ui.setDuplicating(null)
         else if (ui.measuring) ui.setMeasuring(false)
         else if (ui.placing) ui.setPlacing(null)
         else if (!typing) ui.setSelection([])
@@ -246,12 +273,12 @@ function useShortcuts() {
       else if (ctrl && (key === 'y' || (key === 'z' && e.shiftKey))) temporal.redo()
       else if (ctrl && key === 'c' && selection.length) copySelection()
       else if (ctrl && key === 'v') startPaste()
-      else if (ctrl && key === 'd' && selection.length) handleResult(useProjectStore.getState().duplicatePanels(selection))
+      else if (ctrl && key === 'd' && (selection.length || ui.duplicating)) toggleDuplicate()
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selection.length) {
         useProjectStore.getState().deletePanels(selection)
         setSelection([])
       } else if (key === 'm' && !ctrl) ui.setMeasuring(!ui.measuring)
-      else if ((key === 'x' || key === 'y' || key === 'z') && !ctrl && ui.measuring)
+      else if ((key === 'x' || key === 'y' || key === 'z') && !ctrl && (ui.measuring || ui.duplicating))
         ui.setMeasureLock(ui.measureLock === key ? null : key)
       else if (key === 'o' && !ctrl) toggleOpenSelection()
       else if (key === 'h' && !ctrl && selection.length) ui.setHidden(selection, true)
@@ -276,10 +303,13 @@ export default function App() {
         <main className="workspace">
           <PartsList />
           <div className="viewport">
-            <Viewport3D />
+            <ViewportBoundary>
+              <Viewport3D />
+            </ViewportBoundary>
             <ViewButtons />
             <PlaceBar />
             <MeasureBar />
+            <DuplicateBar />
           </div>
           <PropertiesPanel />
         </main>

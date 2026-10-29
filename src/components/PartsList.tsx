@@ -6,6 +6,7 @@ import { cutPart } from '../model/cutlist'
 import { fmt, materialOf } from '../model/geometry'
 import { solve } from '../model/joints'
 import { drawerPartName, groupParts, shortName } from '../model/groups'
+import { useT } from '../i18n'
 
 const additive = (e: MouseEvent) => e.shiftKey || e.ctrlKey || e.metaKey
 
@@ -13,6 +14,7 @@ const additive = (e: MouseEvent) => e.shiftKey || e.ctrlKey || e.metaKey
 function EyeToggle({ ids, label }: { ids: string[]; label: string }) {
   const hidden = useUiStore((s) => s.hidden)
   const setHidden = useUiStore((s) => s.setHidden)
+  const t = useT().parts
   const count = ids.filter((id) => hidden.includes(id)).length
   const allHidden = ids.length > 0 && count === ids.length
   const state = allHidden ? 'hidden' : count > 0 ? 'mixed' : 'visible'
@@ -20,8 +22,8 @@ function EyeToggle({ ids, label }: { ids: string[]; label: string }) {
     <button
       className={`eye eye--${state}`}
       onClick={() => setHidden(ids, !allHidden)}
-      title={allHidden ? `Zobrazit: ${label}` : `Skrýt: ${label}`}
-      aria-label={allHidden ? `Zobrazit ${label}` : `Skrýt ${label}`}
+      title={allHidden ? t.show(label) : t.hide(label)}
+      aria-label={allHidden ? t.show(label) : t.hide(label)}
       aria-pressed={allHidden}
     >
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -37,6 +39,7 @@ function PartRow({ panel, project, label, depth }: { panel: Panel; project: Proj
   const selected = useUiStore((s) => s.selection.includes(panel.id))
   const isHidden = useUiStore((s) => s.hidden.includes(panel.id))
   const select = useUiStore((s) => s.select)
+  const t = useT().parts
   const c = cutPart(project, panel)
   return (
     <li className={isHidden ? 'part-row part-row--hidden' : 'part-row'}>
@@ -51,7 +54,7 @@ function PartRow({ panel, project, label, depth }: { panel: Panel; project: Proj
         </span>
         <span
           className="part__dims"
-          title={`Deska (nářez) ${fmt(c.cutLength)} × ${fmt(c.cutWidth)}, s hranou ${fmt(c.length)} × ${fmt(c.width)}`}
+          title={t.sizeTitle(`${fmt(c.cutLength)} × ${fmt(c.cutWidth)}`, `${fmt(c.length)} × ${fmt(c.width)}`)}
         >
           {fmt(c.cutLength)} × {fmt(c.cutWidth)}
         </span>
@@ -83,15 +86,16 @@ function GroupRow({
 }) {
   const selection = useUiStore((s) => s.selection)
   const setSelection = useUiStore((s) => s.setSelection)
+  const t = useT().parts
   const all = ids.length > 0 && ids.every((id) => selection.includes(id))
   return (
     <li className={`group-row group-row--${depth}`}>
-      <button className="group-row__caret" onClick={onToggle} aria-expanded={open} aria-label={open ? 'Sbalit' : 'Rozbalit'}>
+      <button className="group-row__caret" onClick={onToggle} aria-expanded={open} aria-label={open ? t.collapse : t.expand}>
         {open ? '▾' : '▸'}
       </button>
       <button
         className={all ? 'group-row__label group-row__label--selected' : 'group-row__label'}
-        title="Vybrat celou skupinu"
+        title={t.selectGroup}
         onClick={(e) => setSelection(additive(e) ? [...new Set([...selection, ...ids])] : ids)}
       >
         <span className="group-row__name" title={label}>
@@ -106,8 +110,12 @@ function GroupRow({
 
 export function PartsList() {
   const project = useProjectStore((s) => s.project)
-  const warnings = useMemo(() => solve(project).warnings, [project])
-  const groups = useMemo(() => groupParts(project), [project])
+  const { common, parts: t } = useT()
+  // the texts are deps too: warnings and group names come in the current language
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
+  const warnings = useMemo(() => solve(project).warnings, [project, t])
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
+  const groups = useMemo(() => groupParts(project), [project, t])
   const hidden = useUiStore((s) => s.hidden)
   const showAll = useUiStore((s) => s.showAll)
   const hiddenCount = project.panels.filter((p) => hidden.includes(p.id)).length
@@ -145,7 +153,7 @@ export function PartsList() {
         <GroupRow
           key={`drawer-${drawer.id}`}
           label={shortName(drawer.name, cab.prefix)}
-          detail={drawer.kind === 'doors' ? `${drawer.count} ${drawer.count === 1 ? 'křídlo' : 'křídla'}` : `${drawer.count} ks`}
+          detail={drawer.kind === 'doors' ? t.leaves(drawer.count) : common.pcsCount(drawer.count)}
           open={drawerOpen}
           depth={1}
           ids={panels.map((p) => p.id)}
@@ -159,7 +167,7 @@ export function PartsList() {
     rows.push(
       <GroupRow
         key="loose"
-        label="Samostatné desky"
+        label={t.loose}
         open={isOpen('loose', true)}
         depth={0}
         ids={groups.loose.map((p) => p.id)}
@@ -173,18 +181,18 @@ export function PartsList() {
     <aside className="sidebar sidebar--left">
       <h2 className="parts-head">
         <span>
-          Díly <span className="count">{project.panels.length}</span>
+          {t.heading} <span className="count">{project.panels.length}</span>
         </span>
         {hiddenCount > 0 && (
-          <button className="small" onClick={showAll} title="Zobrazit všechny skryté díly">
-            Zobrazit vše ({hiddenCount})
+          <button className="small" onClick={showAll} title={t.showAllTitle}>
+            {t.showAll(hiddenCount)}
           </button>
         )}
       </h2>
       {project.panels.length === 0 ? (
-        <p className="hint">Zatím žádné desky.</p>
+        <p className="hint">{t.empty}</p>
       ) : (
-        <p className="hint">Rozměry desek bez hran (nářez). Oko skryje díl v náhledu (H = vybrané).</p>
+        <p className="hint">{t.hint}</p>
       )}
       <ul className="parts">{rows}</ul>
       {warnings.map((w) => (

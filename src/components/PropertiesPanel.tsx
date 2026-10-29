@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Axis, Drawer, Face, Panel, Project } from '../model/types'
-import { AXES, FACE_LABEL, faceAxes, fmt, materialOf } from '../model/geometry'
+import { AXES, faceAxes, fmt, materialOf } from '../model/geometry'
 import { cutPart } from '../model/cutlist'
 import { jointBetween } from '../model/joints'
 import { unitOf } from '../model/drawers'
@@ -9,9 +9,8 @@ import { cabinetOf, cabinetPrefix } from '../model/names'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { NumInput } from './NumInput'
-
-const DIM_LABEL: Record<Axis, string> = { x: 'Šířka (X)', y: 'Výška (Y)', z: 'Hloubka (Z)' }
-const GRAIN_LABEL: Record<Axis, string> = { x: 'vodorovně (X)', y: 'svisle (Y)', z: 'do hloubky (Z)' }
+import { Rich } from './Rich'
+import { useT } from '../i18n'
 
 /** Which ends of each axis are held by joints. */
 function heldEnds(project: Project, id: string, axis: Axis) {
@@ -24,6 +23,7 @@ function CabinetName({ panel, project }: { panel: Panel; project: Project }) {
   const current = cabinetPrefix(project, panel.id)
   const [text, setText] = useState(current)
   const [shown, setShown] = useState(current)
+  const t = useT().props
   if (shown !== current) {
     setShown(current)
     setText(current)
@@ -32,11 +32,11 @@ function CabinetName({ panel, project }: { panel: Panel; project: Project }) {
     if (text.trim() !== current) useProjectStore.getState().renameCabinet(panel.id, text)
   }
   return (
-    <label className="field" title="Předpona názvů všech dílů skříňky, např. „Skříňka – police“">
-      <span>Skříňka (předpona názvů dílů)</span>
+    <label className="field" title={t.cabinetTitle}>
+      <span>{t.cabinet}</span>
       <input
         value={text}
-        placeholder="bez předpony"
+        placeholder={t.noPrefix}
         onChange={(e) => setText(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => e.key === 'Enter' && commit()}
@@ -52,16 +52,17 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
   const faces = faceAxes(panel).flatMap((a) => [`${a}-`, `${a}+`] as Face[])
   const joints = project.joints.filter((j) => j.butt === panel.id || j.over === panel.id)
   const nameOf = (id: string) => project.panels.find((p) => p.id === id)?.name ?? '?'
+  const { common, props: t } = useT()
 
   return (
     <div className="props">
       <label className="field">
-        <span>Název</span>
+        <span>{common.name}</span>
         <input value={panel.name} onChange={(e) => store.updatePanel(panel.id, (p) => (p.name = e.target.value))} />
       </label>
       {cabinetOf(project, panel.id).length > 1 && <CabinetName panel={panel} project={project} />}
       <label className="field">
-        <span>Materiál</span>
+        <span>{common.material}</span>
         <select
           value={panel.materialId}
           onChange={(e) => store.updatePanel(panel.id, (p) => (p.materialId = e.target.value))}
@@ -76,36 +77,36 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
 
       <div className="finished">
         <div>
-          <span className="finished__label">Deska bez hran (nářez)</span>
+          <span className="finished__label">{t.cutSize}</span>
           <strong>
             {fmt(part.cutLength)} × {fmt(part.cutWidth)} × {fmt(part.thickness)}
           </strong>
         </div>
         <div>
-          <span className="finished__label">S hranami (hotový)</span>
+          <span className="finished__label">{t.finishedSize}</span>
           <strong>
             {fmt(part.length)} × {fmt(part.width)}
           </strong>
         </div>
       </div>
       {panel.doorTrim ? (
-        <p className="hint">Vpředu zkráceno o {fmt(panel.doorTrim)} mm kvůli vloženým dvířkům.</p>
+        <p className="hint">{t.doorTrim(fmt(panel.doorTrim))}</p>
       ) : null}
       {!project.settings.deductBanding && (
-        <p className="hint">Odečítání hran je v Kusovníku vypnuté – deska se nezmenšuje.</p>
+        <p className="hint">{t.deductOff}</p>
       )}
 
-      <h3>Rozměry a poloha</h3>
+      <h3>{t.sizeAndPosition}</h3>
       <div className="dims">
         <span />
-        <span className="dims__head">Rozměr</span>
-        <span className="dims__head">Poloha</span>
+        <span className="dims__head">{t.size}</span>
+        <span className="dims__head">{t.position}</span>
         {AXES.map((a) => {
           const held = heldEnds(project, panel.id, a)
           const isThickness = a === panel.thicknessAxis
           return [
             <span key={`${a}l`} className="dims__label">
-              {DIM_LABEL[a]}
+              {t.dim[a]}
             </span>,
             <NumInput
               key={`${a}s`}
@@ -114,9 +115,9 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
               disabled={isThickness || (held.min && held.max)}
               title={
                 isThickness
-                  ? 'Tloušťka je daná materiálem'
+                  ? t.thicknessFromMaterial
                   : held.min && held.max
-                    ? 'Rozměr je daný spoji na obou koncích'
+                    ? t.sizeFromJoints
                     : undefined
               }
               onCommit={(v) => store.setDimension(panel.id, 'size', a, v)}
@@ -125,48 +126,45 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
           ]
         })}
       </div>
-      <p className="hint">
-        Rozměry jsou hotové (včetně hran) – přidáním hrany se zmenší deska, ne korpus. Do polí můžeš psát i
-        výpočty, např. 600-2*18.
-      </p>
+      <p className="hint">{t.sizeHint}</p>
 
       <div className="row">
-        <span className="row__label">Otočit o 90°</span>
+        <span className="row__label">{t.rotate}</span>
         {AXES.map((a) => (
           <button
             key={a}
             className="small"
             onClick={() => {
-              if (joints.length && !confirm('Otočením se zruší spoje této desky. Pokračovat?')) return
+              if (joints.length && !confirm(t.confirmRotate)) return
               store.rotatePanel(panel.id, a)
             }}
           >
-            kolem {a.toUpperCase()}
+            {t.around(a.toUpperCase())}
           </button>
         ))}
       </div>
 
       {material.grain && (
         <label className="field">
-          <span>Směr léta</span>
+          <span>{t.grain}</span>
           <select
             value={panel.grainAxis}
             onChange={(e) => store.updatePanel(panel.id, (p) => (p.grainAxis = e.target.value as Axis))}
           >
             {faceAxes(panel).map((a) => (
               <option key={a} value={a}>
-                {GRAIN_LABEL[a]} – {fmt(panel.size[a])} mm
+                {t.grainDir[a]} – {fmt(panel.size[a])} mm
               </option>
             ))}
           </select>
         </label>
       )}
 
-      <h3>Hrany (ABS)</h3>
+      <h3>{t.edges}</h3>
       <div className="edges">
         {faces.map((f) => (
           <label key={f} className="field field--compact">
-            <span>{FACE_LABEL[f]}</span>
+            <span>{t.face[f]}</span>
             <select
               value={panel.edges[f] ?? ''}
               onChange={(e) =>
@@ -176,7 +174,7 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
                 })
               }
             >
-              <option value="">bez hrany</option>
+              <option value="">{common.noBand}</option>
               {project.bands.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -187,19 +185,19 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
         ))}
       </div>
 
-      <h3>Spoje</h3>
-      {joints.length === 0 && <p className="hint">Deska není s ničím spojená.</p>}
+      <h3>{t.joints}</h3>
+      {joints.length === 0 && <p className="hint">{t.noJoints}</p>}
       <ul className="joints">
         {joints.map((j) => (
           <li key={j.id}>
             <span>
               {j.butt === panel.id ? (
                 <>
-                  {j.flush ? 'odsazeno od hrany' : 'naráží na'} <strong>{nameOf(j.over)}</strong>
+                  {j.flush ? t.insetFrom : t.buttsOn} <strong>{nameOf(j.over)}</strong>
                 </>
               ) : (
                 <>
-                  {j.flush ? 'k hraně je zarovnaná' : 'přesahuje přes'} <strong>{nameOf(j.butt)}</strong>
+                  {j.flush ? t.flushedBy : t.overlaps} <strong>{nameOf(j.butt)}</strong>
                 </>
               )}
             </span>
@@ -207,15 +205,11 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
               <NumInput
                 value={j.offset}
                 min={0}
-                title={
-                  j.flush
-                    ? 'O kolik je deska menší než hrana druhé desky'
-                    : 'Mezera mezi koncem desky a plochou druhé desky'
-                }
+                title={j.flush ? t.insetTitle : t.gapTitle}
                 onCommit={(v) => store.updateJoint(j.id, { offset: v })}
               />
             )}
-            <button className="small icon" title="Zrušit spoj" onClick={() => store.deleteJoint(j.id)}>
+            <button className="small icon" title={t.removeJoint} onClick={() => store.deleteJoint(j.id)}>
               ✕
             </button>
           </li>
@@ -229,10 +223,11 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
 function OpenToggle({ panel, kind }: { panel: Panel; kind: Drawer['kind'] }) {
   const unit = unitOf(panel.id)
   const open = useUiStore((s) => !!unit && s.opened.includes(unit))
+  const { common, props: t } = useT()
   if (!unit) return null
   return (
-    <button onClick={() => useUiStore.getState().toggleOpen([unit])} title="Klávesa O">
-      {open ? 'Zavřít' : kind === 'doors' ? 'Otevřít křídlo' : 'Vysunout'}
+    <button onClick={() => useUiStore.getState().toggleOpen([unit])} title={t.keyO}>
+      {open ? common.close : kind === 'doors' ? t.openLeaf : t.pullOut}
     </button>
   )
 }
@@ -241,6 +236,7 @@ function OpenToggle({ panel, kind }: { panel: Panel; kind: Drawer['kind'] }) {
 function DrawerPartProperties({ panel, project }: { panel: Panel; project: Project }) {
   const drawer = project.drawers.find((d) => d.id === panel.drawerId)
   const part = cutPart(project, panel)
+  const t = useT().props
   if (!drawer) return null
   return (
     <div className="props">
@@ -249,26 +245,23 @@ function DrawerPartProperties({ panel, project }: { panel: Panel; project: Proje
       </p>
       <div className="finished">
         <div>
-          <span className="finished__label">Deska bez hran (nářez)</span>
+          <span className="finished__label">{t.cutSize}</span>
           <strong>
             {fmt(part.cutLength)} × {fmt(part.cutWidth)} × {fmt(part.thickness)}
           </strong>
         </div>
         <div>
-          <span className="finished__label">S hranami (hotový)</span>
+          <span className="finished__label">{t.finishedSize}</span>
           <strong>
             {fmt(part.length)} × {fmt(part.width)}
           </strong>
         </div>
       </div>
-      <p className="hint">
-        {drawer.kind === 'doors' ? 'Díl patří k dvířkům' : 'Díl patří k šuplíkům'} „{drawer.name}“ ({drawer.count} ks).
-        Rozměry se počítají ze skříně a nastavení – přepočítají se samy, když změníš korpus.
-      </p>
+      <p className="hint">{t.partOf(drawer.kind === 'doors', drawer.name, drawer.count)}</p>
       <div className="row">
         <OpenToggle panel={panel} kind={drawer.kind} />
         <button className="primary" onClick={() => useUiStore.getState().editDrawer(drawer)}>
-          {drawer.kind === 'doors' ? 'Upravit dvířka…' : 'Upravit šuplíky…'}
+          {drawer.kind === 'doors' ? t.editDoors : t.editDrawers}
         </button>
         <button
           className="danger"
@@ -277,7 +270,7 @@ function DrawerPartProperties({ panel, project }: { panel: Panel; project: Proje
             useUiStore.getState().setSelection([])
           }}
         >
-          {drawer.kind === 'doors' ? 'Smazat dvířka' : 'Smazat šuplíky'}
+          {drawer.kind === 'doors' ? t.deleteDoors : t.deleteDrawers}
         </button>
       </div>
     </div>
@@ -288,45 +281,34 @@ function DrawerPartProperties({ panel, project }: { panel: Panel; project: Proje
 function PairActions({ project, selection }: { project: Project; selection: string[] }) {
   const store = useProjectStore.getState()
   const [a, b] = selection.map((id) => project.panels.find((p) => p.id === id))
+  const t = useT().props
   if (!a || !b) return null
   const joined = !!jointBetween(project, a.id, b.id)
   const parallel = a.thicknessAxis === b.thicknessAxis
   return (
     <>
-      <h3>Spoje</h3>
+      <h3>{t.joints}</h3>
       <div className="row">
         <button
           disabled={joined || parallel}
           onClick={() => handleResult(store.join(a.id, b.id))}
-          title="První vybraná deska přesahuje (jde přes konec druhé)"
+          title={t.joinTitle}
         >
-          Spojit
+          {t.join}
         </button>
-        <button disabled={!joined} onClick={() => handleResult(store.swap(a.id, b.id))} title="Prohodí, která deska přesahuje">
-          Prohodit přesah
+        <button disabled={!joined} onClick={() => handleResult(store.swap(a.id, b.id))} title={t.swapTitle}>
+          {t.swap}
         </button>
         <button
           disabled={!parallel}
           onClick={() => useUiStore.getState().openDialog('insert')}
-          title="Vloží polici, příčku nebo záda mezi dvě rovnoběžné desky"
+          title={t.insertBetweenTitle}
         >
-          Vložit mezi…
+          {t.insertBetween}
         </button>
       </div>
       <p className="hint">
-        {parallel ? (
-          <>
-            Desky jsou rovnoběžné – <strong>Vložit mezi</strong> mezi ně přidá police nebo příčky.
-          </>
-        ) : joined ? (
-          <>
-            Desky jsou spojené – <strong>Prohodit přesah</strong> otočí, která přesahuje.
-          </>
-        ) : (
-          <>
-            <strong>Spojit</strong>: „{a.name}“ (vybraná první) přesahuje přes konec „{b.name}“.
-          </>
-        )}
+        <Rich text={parallel ? t.parallelHint : joined ? t.joinedHint : t.joinHint(a.name, b.name)} />
       </p>
     </>
   )
@@ -336,10 +318,11 @@ export function PropertiesPanel() {
   const project = useProjectStore((s) => s.project)
   const selection = useUiStore((s) => s.selection)
   const selected = project.panels.filter((p) => selection.includes(p.id))
+  const t = useT().props
 
   return (
     <aside className="sidebar sidebar--right">
-      <h2>Vlastnosti</h2>
+      <h2>{t.heading}</h2>
       {selected.length === 1 &&
         (selected[0].drawerId ? (
           <DrawerPartProperties panel={selected[0]} project={project} />
@@ -349,7 +332,7 @@ export function PropertiesPanel() {
       {selected.length > 1 && (
         <div className="props">
           <p>
-            Vybráno <strong>{selected.length}</strong> desek. Táhnutím šipek je posuneš všechny najednou.
+            <Rich text={t.selected(selected.length)} />
           </p>
           {selected.length === 2 && <PairActions project={project} selection={selection} />}
         </div>
@@ -357,46 +340,14 @@ export function PropertiesPanel() {
       {selected.length === 0 && (
         <div className="props help">
           <p>
-            <strong>Jak začít</strong>
+            <strong>{t.helpTitle}</strong>
           </p>
           <ol>
-            <li>
-              Přidej <strong>Korpus…</strong> nebo jednotlivé desky.
-            </li>
-            <li>Klikni na desku – vpravo upravíš rozměry, materiál a hrany.</li>
-            <li>Shift+klik vybere více desek.</li>
-            <li>
-              <strong>O</strong> otevře/zavře vybraná dvířka a šuplíky (bez výběru všechny).
-            </li>
-            <li>
-              Dvě desky → vpravo <strong>Spojit</strong> (první vybraná přesahuje), <strong>Prohodit přesah</strong>{' '}
-              nebo <strong>Vložit mezi…</strong>
-            </li>
-            <li>
-              <strong>+ Police</strong> / <strong>+ Příčka</strong> → klikni do přihrádky skříňky, rozměr se dopočítá
-              sám.
-            </li>
-            <li>
-              <strong>+ Dvířka</strong> → klikni do skříně, dvířka ji zakryjí (1 nebo 2 křídla).
-            </li>
-            <li>
-              <strong>+ Šuplíky</strong> → klikni do přihrádky, v dialogu nastavíš počet, výsuvy, čela a dno.
-            </li>
-            <li>
-              Police z jedné skříně do druhé: vyber je, <strong>Kopírovat</strong> (Ctrl+C), pak{' '}
-              <strong>Vložit</strong> (Ctrl+V) a klikni do druhé skříně.
-            </li>
-            <li>
-              Dva boky → <strong>Vložit mezi…</strong> přidá víc polic rovnoměrně najednou.
-            </li>
-            <li>Šipkami posuneš desku, přichytí se k plochám ostatních desek.</li>
-            <li>
-              Pohled: levé tlačítko otáčí, pravé posouvá, kolečko přibližuje k místu pod kurzorem.{' '}
-              <strong>Dvojklik</strong> nastaví střed otáčení.
-            </li>
-            <li>
-              Záložka <strong>Kusovník</strong> = rozměry pro nářez.
-            </li>
+            {t.help.map((item) => (
+              <li key={item}>
+                <Rich text={item} />
+              </li>
+            ))}
           </ol>
         </div>
       )}

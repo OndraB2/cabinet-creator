@@ -2,6 +2,7 @@ import type { Axis, Joint, Panel, Project } from './types'
 import { EPS, cloneProject, newId, otherAxis, overlap, pcenter, pmax, pmin } from './geometry'
 import { makePanel } from './defaults'
 import { solve } from './joints'
+import { tr } from '../i18n'
 
 export interface InsertOptions {
   name: string
@@ -67,23 +68,23 @@ export function insertBetween(input: Project, aId: string, bId: string, opts: In
   const b = input.panels.find((p) => p.id === bId)
   if (!a || !b) return 'Deska nenalezena.'
   const ax = a.thicknessAxis
-  if (b.thicknessAxis !== ax) return 'Vyber dvě rovnoběžné desky (např. dva boky).'
+  if (b.thicknessAxis !== ax) return tr().errors.pickParallel
   const T = opts.thicknessAxis
-  if (T === ax) return 'Nová deska musí být kolmá na vybrané desky.'
+  if (T === ax) return tr().errors.newMustBePerpendicular
   const R = otherAxis(ax, T)
   const material = input.materials.find((m) => m.id === opts.materialId)
-  if (!material) return 'Materiál nenalezen.'
+  if (!material) return tr().errors.materialNotFound
 
   const [lo, hi] = pcenter(a, ax) <= pcenter(b, ax) ? [a, b] : [b, a]
   const g0 = pmax(lo, ax)
   const g1 = pmin(hi, ax)
-  if (g1 - g0 < EPS) return 'Mezi deskami není mezera.'
+  if (g1 - g0 < EPS) return tr().errors.noGap
 
   const t0 = Math.max(pmin(a, T), pmin(b, T))
   const t1 = Math.min(pmax(a, T), pmax(b, T))
   let r0 = Math.max(pmin(a, R), pmin(b, R))
   let r1 = Math.min(pmax(a, R), pmax(b, R))
-  if (t1 - t0 < EPS || r1 - r0 < EPS) return 'Desky se vzájemně nepřekrývají.'
+  if (t1 - t0 < EPS || r1 - r0 < EPS) return tr().errors.noOverlap
 
   // Generated drawer and door parts are not obstacles: they follow the carcass, not the other way round.
   const inGap = (p: Panel) =>
@@ -104,7 +105,7 @@ export function insertBetween(input: Project, aId: string, bId: string, opts: In
     near === undefined
       ? free.sort((x, y) => y[1] - y[0] - (x[1] - x[0]))[0]
       : free.find(([f0, f1]) => f0 - EPS <= near && near <= f1 + EPS)
-  if (!chosen) return 'Tady není volné místo.'
+  if (!chosen) return tr().errors.noFreeSpace
   const [f0, f1] = chosen
 
   const thickness = material.thickness
@@ -127,12 +128,12 @@ export function insertBetween(input: Project, aId: string, bId: string, opts: In
     r1 = pmin(endStop, R) - opts.setbackEnd
     extraJoints.push({ over: endStop.id, axis: R, buttEnd: 'max', offset: opts.setbackEnd })
   } else r1 -= opts.setbackEnd
-  if (r1 - r0 < EPS) return 'Po odsazení nezbývá žádná šířka desky.'
+  if (r1 - r0 < EPS) return tr().errors.noWidthAfterSetback
 
   const positions: number[] = []
   if (opts.placement === 'at') {
     const at = opts.at ?? f0
-    if (at < f0 - EPS || at + thickness > f1 + EPS) return 'Na tom místě už je jiná deska.'
+    if (at < f0 - EPS || at + thickness > f1 + EPS) return tr().errors.occupied
     positions.push(at)
   } else if (opts.placement === 'even') {
     const gap = (f1 - f0 - n * thickness) / (n + 1)

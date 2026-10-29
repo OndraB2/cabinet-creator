@@ -3,6 +3,7 @@ import { AXES, bbox, cloneProject, pmax, pmin } from './geometry'
 import { cabinetOf } from './names'
 import { roomSnapFaces } from './room'
 import { solve } from './joints'
+import { tr } from '../i18n'
 
 /**
  * Snap a drag offset so a face of the moving panels lands exactly on a face of another
@@ -54,11 +55,11 @@ export function movedProject(project: Project, ids: string[], delta: Vec3): Proj
  */
 export function centerInRoom(project: Project, ids: string[]): Project | string {
   const room = project.room?.enabled ? project.room : null
-  if (!room) return 'Nejdřív zapni místnost (Místnost…).'
+  if (!room) return tr().errors.roomFirst
   const whole = new Set<string>()
   for (const id of ids) for (const p of cabinetOf(project, id)) if (!p.drawerId) whole.add(p.id)
   const box = bbox(project.panels.filter((p) => whole.has(p.id)))
-  if (!box) return 'Vyber skříň, kterou chceš vycentrovat.'
+  if (!box) return tr().errors.selectToCenter
   const dx = room.width / 2 - (box.min.x + box.max.x) / 2
   return movedProject(project, [...whole], { x: dx, y: 0, z: 0 })
 }

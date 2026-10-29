@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { loadDemosCatalog, searchCatalog, type CatalogItem } from '../model/catalog'
 import { fmt } from '../model/geometry'
+import { locale, useT } from '../i18n'
 
 interface Props {
   value: string | undefined
@@ -11,13 +12,14 @@ interface Props {
 }
 
 const price = (x: CatalogItem) =>
-  `${x.price.toLocaleString('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kč/${x.unit}`
+  `${x.price.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kč/${x.unit}`
 
 /**
  * Supplier code field that searches the Demos price list by code or name ("dijon 18") and
  * shows the matched item below. A code not in the list can still be typed by hand.
  */
 export function CatalogCodeInput({ value, kind, thickness, onCommit }: Props) {
+  const t = useT().catalog
   const [items, setItems] = useState<CatalogItem[] | null>(null)
   const [text, setText] = useState(value ?? '')
   const [shown, setShown] = useState(value)
@@ -55,7 +57,7 @@ export function CatalogCodeInput({ value, kind, thickness, onCommit }: Props) {
         role="combobox"
         aria-expanded={open && matches.length > 0}
         value={text}
-        placeholder="kód nebo název…"
+        placeholder={t.placeholder}
         onFocus={() => void loadDemosCatalog().then(setItems)}
         onChange={(e) => {
           setText(e.target.value)
@@ -84,7 +86,7 @@ export function CatalogCodeInput({ value, kind, thickness, onCommit }: Props) {
           <div>
             {price(current)}
             {current.t !== undefined && current.t !== thickness && (
-              <span className="catalog__warn"> · v ceníku tl. {fmt(current.t)} mm!</span>
+              <span className="catalog__warn">{t.otherThickness(fmt(current.t))}</span>
             )}
           </div>
         </div>

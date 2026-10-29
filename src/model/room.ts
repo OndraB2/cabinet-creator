@@ -14,10 +14,10 @@ export function openingSpan(o: RoomOpening): [number, number] {
   return [o.offset, o.offset + o.width]
 }
 
-/** Whether an opening fits inside its wall; returns a message when it does not. */
-export function openingProblem(room: Room, o: RoomOpening): string | null {
-  if (o.offset < 0 || o.offset + o.width > wallLength(room, o.wall)) return 'nevejde se do délky stěny'
-  if (o.sill < 0 || o.sill + o.height > room.height) return 'nevejde se pod strop'
+/** Whether an opening fits inside its wall: what it overruns when it does not. */
+export function openingProblem(room: Room, o: RoomOpening): 'length' | 'height' | null {
+  if (o.offset < 0 || o.offset + o.width > wallLength(room, o.wall)) return 'length'
+  if (o.sill < 0 || o.sill + o.height > room.height) return 'height'
   return null
 }
 

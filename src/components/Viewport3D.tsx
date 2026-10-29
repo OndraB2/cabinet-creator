@@ -32,6 +32,9 @@ import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { PanelMesh } from './PanelMesh'
 import { TapeMeasure } from './TapeMeasure'
+import { DuplicateTool } from './DuplicateTool'
+import { recentToolClick } from './pointPick'
+import { tr, useT, type Messages } from '../i18n'
 
 /** Clicks right after a drag must not change the selection. */
 let lastDragEnd = 0
@@ -217,7 +220,7 @@ interface LabelSlot {
 /** 3 dimensions + 2 gaps. */
 const LABEL_SLOTS = 5
 
-function measureSlots(project: Project, selection: string[]): LabelSlot[] {
+function measureSlots(project: Project, selection: string[], t: Messages['view']): LabelSlot[] {
   if (selection.length !== 1) return []
   const panel = project.panels.find((p) => p.id === selection[0])
   if (!panel) return []
@@ -229,7 +232,7 @@ function measureSlots(project: Project, selection: string[]): LabelSlot[] {
     const p = { ...corner, [a]: pcenter(panel, a) }
     return {
       position: [p.x, p.y, p.z],
-      text: `${isFace.has(a) ? '' : 'tl. '}${fmt(panel.size[a])}`,
+      text: `${isFace.has(a) ? '' : `${t.thicknessShort} `}${fmt(panel.size[a])}`,
       kind: 'dim',
     }
   })
@@ -238,7 +241,7 @@ function measureSlots(project: Project, selection: string[]): LabelSlot[] {
     const to: THREE.Vector3Tuple = [g.to.x, g.to.y, g.to.z]
     return {
       position: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2],
-      text: `světlost ${fmt(g.value)}`,
+      text: `${t.clearance} ${fmt(g.value)}`,
       kind: 'gap',
       line: [from, to],
     }
@@ -252,7 +255,7 @@ function measureSlots(project: Project, selection: string[]): LabelSlot[] {
  */
 function Measures({ project }: { project: Project }) {
   const selection = useUiStore((s) => s.selection)
-  const slots = measureSlots(project, selection)
+  const slots = measureSlots(project, selection, useT().view)
 
   return (
     <>
@@ -388,6 +391,7 @@ function RoomView({ room }: { room: Room | undefined }) {
   const on = !!room?.enabled
   const w = room?.width ?? 0
   const d = room?.depth ?? 0
+  const t = useT().view
   return (
     <>
       {room && on && (
@@ -404,10 +408,10 @@ function RoomView({ room }: { room: Room | undefined }) {
         </>
       )}
       <Html position={[w / 2, 0, d]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none', display: on ? undefined : 'none' }}>
-        <div className="dim-label dim-label--room">{`místnost ${fmt(w)}`}</div>
+        <div className="dim-label dim-label--room">{`${t.room} ${fmt(w)}`}</div>
       </Html>
       <Html position={[0, 0, d / 2]} center zIndexRange={[5, 0]} style={{ pointerEvents: 'none', display: on ? undefined : 'none' }}>
-        <div className="dim-label dim-label--room">{`hloubka ${fmt(d)}`}</div>
+        <div className="dim-label dim-label--room">{`${t.roomDepth} ${fmt(d)}`}</div>
       </Html>
     </>
   )
@@ -461,7 +465,7 @@ function hoverPlace(e: ThreeEvent<PointerEvent>) {
     ui.setPlaceHover({
       key: JSON.stringify(preview.map((p) => [p.pos, p.size])),
       preview,
-      label: `Vložit ${preview.length}×: ${sizeLabel(preview[0])}`,
+      label: tr().view.pastePreview(preview.length, sizeLabel(preview[0])),
       pastePoint: at,
     })
     return
@@ -484,7 +488,7 @@ function hoverPlace(e: ThreeEvent<PointerEvent>) {
       ui.setPlaceHover(null)
       return
     }
-    const label = `${build.panels.length}× dvířka ${sizeLabel(build.panels[0])}`
+    const label = tr().view.doorsPreview(build.panels.length, sizeLabel(build.panels[0]))
     ui.setPlaceHover({ key: JSON.stringify([refs, build.panels.map((p) => [p.pos, p.size])]), preview: build.panels, label, drawer: doors, pick })
     return
   }
@@ -499,7 +503,7 @@ function hoverPlace(e: ThreeEvent<PointerEvent>) {
       return
     }
     const fronts = build.panels.filter((p) => p.id.endsWith('_front'))
-    const label = `${drawer.count}× šuplík, čelo ${fronts[0] ? sizeLabel(fronts[0]) : '?'}`
+    const label = tr().view.drawersPreview(drawer.count, fronts[0] ? sizeLabel(fronts[0]) : '?')
     ui.setPlaceHover({ key: JSON.stringify([refs, build.panels.map((p) => [p.pos, p.size])]), preview: build.panels, label, drawer })
     return
   }
@@ -583,6 +587,7 @@ export function Viewport3D() {
 
   const placing = useUiStore((s) => s.placing)
   const measuring = useUiStore((s) => s.measuring)
+  const duplicating = useUiStore((s) => !!s.duplicating)
   const hiddenIds = useUiStore((s) => s.hidden)
   const hidden = useMemo(() => new Set(hiddenIds), [hiddenIds])
   const openedIds = useUiStore((s) => s.opened)
@@ -590,15 +595,16 @@ export function Viewport3D() {
 
   const onPanelClick = (panel: Panel) => (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation()
-    // the tape measure handles its own clicks
-    if (e.delta > 4 || recentlyDragged() || useUiStore.getState().measuring) return
-    if (useUiStore.getState().placing) placeAtHover()
-    else useUiStore.getState().select(panel.id, e.shiftKey || e.ctrlKey || e.metaKey)
+    // the tape measure and duplicating handle their own clicks
+    const ui = useUiStore.getState()
+    if (e.delta > 4 || recentlyDragged() || recentToolClick() || ui.measuring || ui.duplicating) return
+    if (ui.placing) placeAtHover()
+    else ui.select(panel.id, e.shiftKey || e.ctrlKey || e.metaKey)
   }
 
   return (
     <div
-      className={placing || measuring ? 'viewport-canvas viewport-canvas--placing' : 'viewport-canvas'}
+      className={placing || measuring || duplicating ? 'viewport-canvas viewport-canvas--placing' : 'viewport-canvas'}
       onPointerDown={(e) => {
         down.current = { x: e.clientX, y: e.clientY }
         // Working in the 3D view: leave any text field so keyboard shortcuts apply.
@@ -610,7 +616,7 @@ export function Viewport3D() {
         onPointerMissed={(e) => {
           const moved = Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y)
           const ui = useUiStore.getState()
-          if (moved > 4 || recentlyDragged() || ui.placing || ui.measuring) return
+          if (moved > 4 || recentlyDragged() || recentToolClick() || ui.placing || ui.measuring || ui.duplicating) return
           useUiStore.getState().setSelection([])
         }}
       >
@@ -663,6 +669,7 @@ export function Viewport3D() {
         <Measures project={project} />
         <PlacePreview />
         <TapeMeasure panels={project.panels.filter((p) => !hidden.has(p.id))} room={project.room} />
+        <DuplicateTool project={project} />
       </Canvas>
     </div>
   )

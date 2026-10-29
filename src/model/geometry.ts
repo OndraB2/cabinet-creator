@@ -1,17 +1,8 @@
 import type { Axis, Face, Material, Panel, Project, Vec3 } from './types'
+import { locale } from '../i18n'
 
 export const AXES: Axis[] = ['x', 'y', 'z']
 export const EPS = 0.01
-
-export const AXIS_LABEL: Record<Axis, string> = { x: 'šířka (X)', y: 'výška (Y)', z: 'hloubka (Z)' }
-export const FACE_LABEL: Record<Face, string> = {
-  'x-': 'levá',
-  'x+': 'pravá',
-  'y-': 'dolní',
-  'y+': 'horní',
-  'z-': 'zadní',
-  'z+': 'přední',
-}
 
 export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`
 
@@ -105,8 +96,8 @@ export function rotatePanel(p: Panel, about: Axis): Panel {
   return r
 }
 
-/** Format a millimetre value: max one decimal, decimal comma. */
-export function fmt(v: number): string {
+/** Format a millimetre value: max one decimal, decimal separator of the language (or of `loc`). */
+export function fmt(v: number, loc = locale()): string {
   const r = Math.round(v * 10) / 10
-  return (Object.is(r, -0) ? 0 : r).toLocaleString('cs-CZ', { maximumFractionDigits: 1, useGrouping: false })
+  return (Object.is(r, -0) ? 0 : r).toLocaleString(loc, { maximumFractionDigits: 1, useGrouping: false })
 }

@@ -33,10 +33,12 @@ export function cabinetPrefix(project: Project, panelId: string): string {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
 }
 
+export const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
+
 /** "Skříňka – police" for a cabinet with a prefix, "Police" without one. */
 export function partName(project: Project, panelId: string, part: string): string {
   const prefix = cabinetPrefix(project, panelId)
-  return prefix ? `${prefix}${NAME_SEPARATOR}${part}` : part[0].toUpperCase() + part.slice(1)
+  return prefix ? `${prefix}${NAME_SEPARATOR}${part}` : capitalize(part)
 }
 
 /**

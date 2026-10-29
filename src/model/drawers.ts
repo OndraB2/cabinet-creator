@@ -3,6 +3,7 @@ import { EPS, bbox, fmt, newId, pcenter, pmax, pmin, vec } from './geometry'
 import { makePanel } from './defaults'
 import { cabinetOf, partName, uniqueName } from './names'
 import { DEFAULT_PRESET } from './runners'
+import { tr } from '../i18n'
 
 export const RUNNER_LENGTHS: Record<Drawer['runner'], number[]> = {
   ball: [250, 300, 350, 400, 450, 500, 550, 600, 650, 700],
@@ -122,7 +123,7 @@ export function defaultDrawer(
   const has = (id?: string) => !!id && project.materials.some((m) => m.id === id)
   const hasBand = (id?: string) => !!id && project.bands.some((b) => b.id === id)
   const thin = project.materials.find((m) => m.id === 'm_hdf') ?? project.materials.find((m) => m.thickness <= 6)
-  const base = partName(project, refs.left, kind === 'doors' ? 'dvířka' : 'šuplík')
+  const base = partName(project, refs.left, kind === 'doors' ? tr().names.doors : tr().names.drawer)
   const name = uniqueName(
     project.drawers.map((d) => d.name),
     base,
@@ -218,13 +219,13 @@ export function buildDrawer(project: Project, d: Drawer): DrawerBuild | null {
   const available = boxFront - o.back
   const standard = RUNNER_LENGTHS[d.runner].filter((l) => l <= available + EPS)
   const length = d.runnerLength ?? standard[standard.length - 1] ?? Math.floor(available)
-  if (length > available + EPS) warnings.push(`${d.name}: délka ${fmt(length)} mm se do hloubky ${fmt(available)} mm nevejde.`)
+  if (length > available + EPS) warnings.push(tr().drawerWarnings.tooLong(d.name, fmt(length), fmt(available)))
 
   const clearance = sideClearanceOf(d, st)
   if (clearance < -EPS)
-    warnings.push(`${d.name}: bočnice ${fmt(st)} mm je silnější než odstup ${fmt(clearance + st)} mm, zasahuje do stěny.`)
+    warnings.push(tr().drawerWarnings.sideTooThick(d.name, fmt(st), fmt(clearance + st)))
   const bw = o.x1 - o.x0 - 2 * clearance
-  if (bw <= 2 * st + 20) warnings.push(`${d.name}: přihrádka je na šuplík příliš úzká.`)
+  if (bw <= 2 * st + 20) warnings.push(tr().drawerWarnings.tooNarrow(d.name))
   const bx0 = o.x0 + clearance
   const bz0 = boxFront - length
 
@@ -249,10 +250,10 @@ export function buildDrawer(project: Project, d: Drawer): DrawerBuild | null {
   frontCells.forEach(([c0, c1], i) => {
     const fh = c1 - c0 - g
     if (fh <= 20) {
-      warnings.push(`${d.name}: čela se do přihrádky nevejdou.`)
+      warnings.push(tr().drawerWarnings.frontsDontFit(d.name))
       return
     }
-    const front = part(i, 'front', 'čelo', d.frontMaterialId, 'z', vec(fx0, c0 + g / 2, boxFront), vec(fx1 - fx0, fh, ft), 'x')
+    const front = part(i, 'front', tr().names.front, d.frontMaterialId, 'z', vec(fx0, c0 + g / 2, boxFront), vec(fx1 - fx0, fh, ft), 'x')
     if (d.front === 'inset') front.pos.z = o.front - ft
     if (d.frontBandId) for (const f of ['x-', 'x+', 'y-', 'y+'] as const) front.edges[f] = d.frontBandId
 
@@ -269,19 +270,17 @@ export function buildDrawer(project: Project, d: Drawer): DrawerBuild | null {
       start = floor + d.boxGap - bottomRaiseOf(d)
       if (start < floor - EPS) {
         start = floor
-        warnings.push(
-          `${d.name} ${i + 1}: bočnice by zasáhly pod dno korpusu – mezera pod dnem šuplíku je jen ${fmt(bottomRaiseOf(d))} mm.`,
-        )
+        warnings.push(tr().drawerWarnings.sidesBelowCarcass(`${d.name} ${i + 1}`, fmt(bottomRaiseOf(d))))
       }
     }
     let bh = fh - d.heightReduction
     const room = d.boxGap === undefined ? s1 - s0 - 5 : s1 - start - 5
     if (bh > room) {
       bh = room
-      warnings.push(`${d.name} ${i + 1}: korpus šuplíku zmenšen na ${fmt(bh)} mm, jinak by se nevešel.`)
+      warnings.push(tr().drawerWarnings.boxReduced(`${d.name} ${i + 1}`, fmt(bh)))
     }
     if (bh < 40) {
-      warnings.push(`${d.name} ${i + 1}: na korpus šuplíku nezbývá výška.`)
+      warnings.push(tr().drawerWarnings.noBoxHeight(`${d.name} ${i + 1}`))
       return
     }
     const by0 = d.boxGap === undefined ? s0 + (s1 - s0 - bh) / 2 : start
@@ -291,7 +290,7 @@ export function buildDrawer(project: Project, d: Drawer): DrawerBuild | null {
     let raise = bottomRaiseOf(d)
     if (raise + bt > bh) {
       raise = Math.max(0, bh - bt)
-      warnings.push(`${d.name} ${i + 1}: dno by bylo nad korpusem šuplíku, zvednuto jen o ${fmt(raise)} mm.`)
+      warnings.push(tr().drawerWarnings.bottomAboveBox(`${d.name} ${i + 1}`, fmt(raise)))
     }
     // Under a raised bottom only the sides (and the front wall if chosen) reach down; the back
     // wall – and the front one otherwise – stands on the bottom, which runs under it.
@@ -304,12 +303,12 @@ export function buildDrawer(project: Project, d: Drawer): DrawerBuild | null {
     const [ky, kh] = wallY(backDown)
 
     const sides = [
-      part(i, 'sideL', 'bočnice', d.boxMaterialId, 'x', vec(bx0, wy0, bz0), vec(st, wh, length), 'z'),
-      part(i, 'sideR', 'bočnice', d.boxMaterialId, 'x', vec(bx0 + bw - st, wy0, bz0), vec(st, wh, length), 'z'),
+      part(i, 'sideL', tr().names.drawerSide, d.boxMaterialId, 'x', vec(bx0, wy0, bz0), vec(st, wh, length), 'z'),
+      part(i, 'sideR', tr().names.drawerSide, d.boxMaterialId, 'x', vec(bx0 + bw - st, wy0, bz0), vec(st, wh, length), 'z'),
     ]
     const walls = [
-      part(i, 'wallF', 'přední stěna', d.boxMaterialId, 'z', vec(bx0 + st, fy, bz0 + length - st), vec(bw - 2 * st, fh2, st), 'x'),
-      part(i, 'wallB', 'zadní stěna', d.boxMaterialId, 'z', vec(bx0 + st, ky, bz0), vec(bw - 2 * st, kh, st), 'x'),
+      part(i, 'wallF', tr().names.drawerFront, d.boxMaterialId, 'z', vec(bx0 + st, fy, bz0 + length - st), vec(bw - 2 * st, fh2, st), 'x'),
+      part(i, 'wallB', tr().names.drawerBack, d.boxMaterialId, 'z', vec(bx0 + st, ky, bz0), vec(bw - 2 * st, kh, st), 'x'),
     ]
     // Only the top edges: the front edges of the sides are covered by the front.
     if (d.boxBandId) for (const p of [...sides, ...walls]) p.edges['y+'] = d.boxBandId
@@ -319,12 +318,12 @@ export function buildDrawer(project: Project, d: Drawer): DrawerBuild | null {
     const z0 = backDown ? bz0 + st - ins : bz0
     const z1 = frontDown ? bz0 + length - st + ins : bz0 + length
     if (d.bottom === 'under') {
-      part(i, 'bottom', 'dno', d.bottomMaterialId, 'y', vec(bx0, by0, bz0), vec(bw, bt, length))
+      part(i, 'bottom', tr().names.bottom, d.bottomMaterialId, 'y', vec(bx0, by0, bz0), vec(bw, bt, length))
     } else if (d.bottom === 'inside') {
       part(
         i,
         'bottom',
-        'dno',
+        tr().names.bottom,
         d.bottomMaterialId,
         'y',
         vec(bx0 + st, by0 + raise, z0),
@@ -334,7 +333,7 @@ export function buildDrawer(project: Project, d: Drawer): DrawerBuild | null {
       part(
         i,
         'bottom',
-        'dno',
+        tr().names.bottom,
         d.bottomMaterialId,
         'y',
         vec(bx0 + st - ins, by0 + raise, z0),
@@ -359,7 +358,7 @@ function buildDoors(
   const fh = area.fy1 - area.fy0 - g
   const fw = (area.fx1 - area.fx0 - (n - 1) * g) / n
   if (fh < 100 || fw < 100) {
-    warnings.push(`${d.name}: dvířka se do přihrádky nevejdou.`)
+    warnings.push(tr().drawerWarnings.doorsDontFit(d.name))
     return { panels: [], warnings, length: 0 }
   }
   const z = d.front === 'overlay' ? o.front : o.front - ft

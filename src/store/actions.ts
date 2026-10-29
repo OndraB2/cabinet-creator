@@ -1,6 +1,7 @@
 import { useUiStore } from './uiStore'
 import { useProjectStore } from './projectStore'
 import { copyInside } from '../model/place'
+import { tr } from '../i18n'
 
 /** Show an action's error, or select the panels it created. */
 export function handleResult(r: string | { ids: string[] }) {
@@ -19,12 +20,25 @@ export function copySelection() {
     return
   }
   ui.setClipboard(items)
-  ui.notify(`Zkopírováno ${items.length} ks – dej Vložit a klikni do jiné skříně.`, 'info')
+  ui.notify(tr().actions.copied(items.length), 'info')
+}
+
+/** Start or stop duplicating the selection with a base point (see DuplicateTool). */
+export function toggleDuplicate() {
+  const ui = useUiStore.getState()
+  if (ui.duplicating) {
+    ui.setDuplicating(null)
+    return
+  }
+  const project = useProjectStore.getState().project
+  const ids = ui.selection.filter((id) => project.panels.some((p) => p.id === id && !p.drawerId))
+  if (ids.length) ui.setDuplicating({ ids, base: null })
+  else ui.notify(tr().duplicate.selectFirst)
 }
 
 /** Start pasting copied parts: the user points into a cabinet and clicks. */
 export function startPaste() {
   const ui = useUiStore.getState()
   if (ui.clipboard) ui.setPlacing('paste')
-  else ui.notify('Nejdřív vyber police nebo příčky a dej Kopírovat.')
+  else ui.notify(tr().actions.copyFirst)
 }

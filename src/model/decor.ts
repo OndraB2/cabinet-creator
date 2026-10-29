@@ -3,7 +3,7 @@ import type { Material } from './types'
 /** How a board is drawn in the 3D view. */
 export type Look = 'plain' | 'wood' | 'stone'
 
-export const LOOK_LABEL: Record<Look, string> = { plain: 'Jednobarevná', wood: 'Dřevo', stone: 'Kámen / beton' }
+export const LOOKS: Look[] = ['plain', 'wood', 'stone']
 
 /** Missing look (older projects, own materials): wood when the material has a grain. */
 export const lookOf = (m: Material): Look => m.look ?? (m.grain ? 'wood' : 'plain')

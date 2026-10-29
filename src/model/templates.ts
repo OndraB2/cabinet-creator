@@ -3,6 +3,8 @@ import { bbox, newId, vec } from './geometry'
 import { makePanel } from './defaults'
 import { makeCornerJoint, solve } from './joints'
 import { insertBetween } from './insert'
+import { capitalize } from './names'
+import { tr } from '../i18n'
 
 export interface CarcassOptions {
   width: number
@@ -52,25 +54,26 @@ export function nextOrigin(project: Project): Vec3 {
 export function createCarcass(input: Project, o: CarcassOptions, origin: Vec3 = nextOrigin(input)): Project | string {
   const mat = input.materials.find((m) => m.id === o.materialId)
   const backMat = input.materials.find((m) => m.id === o.backMaterialId)
-  if (!mat) return 'Materiál nenalezen.'
-  if (o.back !== 'none' && !backMat) return 'Materiál zad nenalezen.'
+  const { errors, names } = tr()
+  if (!mat) return errors.materialNotFound
+  if (o.back !== 'none' && !backMat) return errors.backMaterialNotFound
   const t = mat.thickness
-  if (o.width <= 2 * t || o.height <= 2 * t) return 'Korpus je příliš malý.'
+  if (o.width <= 2 * t || o.height <= 2 * t) return errors.carcassTooSmall
 
   const bt = o.back === 'overlay' ? backMat!.thickness : 0
   const z0 = origin.z + bt
   const dc = o.depth - bt
-  if (dc <= 0) return 'Hloubka korpusu je příliš malá.'
+  if (dc <= 0) return errors.carcassTooShallow
   const { x: ox, y: oy } = origin
-  const label = (part: string) => (o.name ? `${o.name} – ${part}` : part[0].toUpperCase() + part.slice(1))
+  const label = (part: string) => (o.name ? `${o.name} – ${part}` : capitalize(part))
 
-  const left = makePanel(label('bok levý'), mat.id, 'x', vec(ox, oy, z0), vec(t, o.height, dc), 'y')
-  const right = makePanel(label('bok pravý'), mat.id, 'x', vec(ox + o.width - t, oy, z0), vec(t, o.height, dc), 'y')
-  const bottom = makePanel(label('dno'), mat.id, 'y', vec(ox, oy, z0), vec(o.width, t, dc), 'x')
+  const left = makePanel(label(names.leftSide), mat.id, 'x', vec(ox, oy, z0), vec(t, o.height, dc), 'y')
+  const right = makePanel(label(names.rightSide), mat.id, 'x', vec(ox + o.width - t, oy, z0), vec(t, o.height, dc), 'y')
+  const bottom = makePanel(label(names.bottom), mat.id, 'y', vec(ox, oy, z0), vec(o.width, t, dc), 'x')
   const top =
     o.top === 'none'
       ? null
-      : makePanel(label('strop'), mat.id, 'y', vec(ox, oy + o.height - t, z0), vec(o.width, t, dc), 'x')
+      : makePanel(label(names.top), mat.id, 'y', vec(ox, oy + o.height - t, z0), vec(o.width, t, dc), 'x')
   const carcass = [left, right, bottom, ...(top ? [top] : [])]
   if (o.frontBandId) for (const p of carcass) p.edges['z+'] = o.frontBandId
 
@@ -88,9 +91,9 @@ export function createCarcass(input: Project, o: CarcassOptions, origin: Vec3 = 
 
   if (o.back === 'overlay') {
     const inset = o.backInset
-    if (2 * inset >= Math.min(o.width, o.height)) return 'Záda by po odsazení od hran neměla žádný rozměr.'
+    if (2 * inset >= Math.min(o.width, o.height)) return errors.backNoSize
     const back = makePanel(
-      label('záda'),
+      label(names.back),
       backMat!.id,
       'z',
       vec(ox + inset, oy + inset, origin.z),
@@ -112,7 +115,7 @@ export function createCarcass(input: Project, o: CarcassOptions, origin: Vec3 = 
   } else if (o.back === 'inset') {
     // Between both sides; insertBetween also stops it at the bottom and top.
     const r = insertBetween(project, left.id, right.id, {
-      name: label('záda'),
+      name: label(names.back),
       materialId: backMat!.id,
       thicknessAxis: 'z',
       count: 1,
@@ -126,7 +129,7 @@ export function createCarcass(input: Project, o: CarcassOptions, origin: Vec3 = 
 
   if (o.shelves > 0) {
     const r = insertBetween(project, left.id, right.id, {
-      name: label('police'),
+      name: label(names.shelf),
       materialId: mat.id,
       thicknessAxis: 'y',
       count: o.shelves,

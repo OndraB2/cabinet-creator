@@ -72,8 +72,11 @@ interface UiState {
   textures: boolean
   /** Edge band strips in the view; off = the boards alone, still at their finished size with the bands. */
   showBands: boolean
+  /** Axis lock of the tape measure and of duplicating (null = automatic / free). */
   measureLock: Axis | null
   tapes: Tape[]
+  /** Duplicating with a base point: the panels to copy and the point picked on them (null = not yet). */
+  duplicating: { ids: string[]; base: Vec3 | null } | null
 
   select(id: string, additive: boolean): void
   setSelection(ids: string[]): void
@@ -85,6 +88,7 @@ interface UiState {
   setDrag(drag: UiState['drag']): void
   setPlacing(kind: UiState['placing']): void
   setMeasuring(on: boolean): void
+  setDuplicating(d: UiState['duplicating']): void
   setTextures(on: boolean): void
   setShowBands(on: boolean): void
   setMeasureLock(axis: Axis | null): void
@@ -123,6 +127,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   showBands: true,
   measureLock: null,
   tapes: [],
+  duplicating: null,
   clipboard: null,
   opened: [],
 
@@ -141,14 +146,20 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setPlacing: (placing) =>
     set(
       placing
-        ? { placing, placeHover: null, selection: [], measuring: false, tapes: [] }
+        ? { placing, placeHover: null, selection: [], measuring: false, tapes: [], duplicating: null }
         : { placing: null, placeHover: null },
     ),
   setMeasuring: (on) =>
     set(
       on
-        ? { measuring: true, placing: null, placeHover: null, selection: [] }
+        ? { measuring: true, placing: null, placeHover: null, selection: [], duplicating: null }
         : { measuring: false, measureLock: null, tapes: [] },
+    ),
+  setDuplicating: (duplicating) =>
+    set(
+      duplicating && !get().duplicating
+        ? { duplicating, measureLock: null, placing: null, placeHover: null, measuring: false, tapes: [] }
+        : { duplicating },
     ),
   setMeasureLock: (measureLock) => set({ measureLock }),
   setTextures: (textures) => set({ textures }),

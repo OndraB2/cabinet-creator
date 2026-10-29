@@ -11,6 +11,8 @@ pnpm build      # statická verze do dist/
 
 ## Ovládání
 
+- **CS / EN** vpravo nahoře přepíná jazyk (poprvé se vybere podle prohlížeče). Nové díly dostanou názvy
+  v aktuálním jazyce, už existující si svoje názvy nechají. Export Demos je vždy v jejich českém formátu.
 - **Korpus…** vytvoří skříňku z vnějších rozměrů (dno/strop mezi boky nebo přes boky, záda, police).
   Přiložená záda (sololit/HDF) jsou standardně o 3 mm menší od každé vnější hrany a přepočítávají se s korpusem.
 - Klik na desku = výběr, **Shift+klik** = více desek. Vpravo se upravují rozměry, poloha, materiál, hrany a léto.
@@ -30,7 +32,10 @@ pnpm build      # statická verze do dist/
   Materiál a přední hrana se převezmou z korpusu. Esc ukončí vkládání.
 - **Kopírovat / Vložit** (Ctrl+C / Ctrl+V): vybrané police a příčky vložíš do jiné skříně – klikni do ní. Police
   zachovají výšku ode dna, příčky vzdálenost od levého boku; šířka, napojení a číslování se přizpůsobí cílové skříni.
-  **Duplikovat** kopíruje celou skříň vedle, nebo díl uvnitř stejné skříně.
+  **Duplikovat** (Ctrl+D): klikni na výchozí bod na vybraných dílech a pak, kam ho přesunout – kopie se posune
+  o rozdíl. Body se přichytí k rohům, hranám a plochám desek, X / Y / Z zamkne posun na jednu osu, pravé tlačítko
+  vybere výchozí bod znovu. Kopie celé skříně je nová skříň; police posunutá jen nahoru/dolů zůstane spojená
+  s boky, odsunutá jinam je samostatná deska.
 - **+ Šuplíky**: klikni do přihrádky a v dialogu nastav počet, výšky čel (odshora, zbytek rovnoměrně), výsuvy –
   **systém výsuvů** (Blum TANDEM/MOVENTO, Hettich Quadro IW 21 / IW 23, kuličkové boční) vyplní rozměry podle
   výrobce; nové šuplíky začínají na Hettich Quadro IW 23 s vloženými čely, dnem mezi stěnami 13 mm nad spodkem

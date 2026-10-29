@@ -1,7 +1,8 @@
-import type { Project } from './types'
-import { bbox, clonePanel, newId } from './geometry'
+import type { Project, Vec3 } from './types'
+import { AXES, EPS, bbox, clonePanel, newId } from './geometry'
 import { NAME_SEPARATOR, cabinetOf, uniqueNames } from './names'
 import { solve } from './joints'
+import { tr } from '../i18n'
 
 const prefixOf = (name: string) => (name.includes(NAME_SEPARATOR) ? name.slice(0, name.indexOf(NAME_SEPARATOR)) : '')
 
@@ -11,10 +12,11 @@ export interface DuplicateResult {
 }
 
 /**
- * Duplicate the selected panels. Whole cabinets are copied as new cabinets next to everything
- * else; parts of a cabinet (a shelf, a partition) are copied into the same cabinet.
+ * Duplicate the selected panels, moved by `offset` (a base point picked on them → the point it
+ * goes to). Whole cabinets are copied as new cabinets, by default next to everything else; parts
+ * of a cabinet (a shelf, a partition) by default a little further on in the same cabinet.
  */
-export function duplicatePanels(input: Project, ids: string[]): DuplicateResult {
+export function duplicatePanels(input: Project, ids: string[], offset?: Vec3): DuplicateResult {
   const source = input.panels.filter((p) => ids.includes(p.id) && !p.drawerId)
   if (source.length === 0) return { project: input, newIds: [] }
   const wholeCabinets = source.every((p) =>
@@ -22,7 +24,8 @@ export function duplicatePanels(input: Project, ids: string[]): DuplicateResult 
       .filter((x) => !x.drawerId)
       .every((x) => ids.includes(x.id)),
   )
-  return wholeCabinets ? copyCabinets(input, source.map((p) => p.id)) : copyParts(input, source.map((p) => p.id))
+  const sourceIds = source.map((p) => p.id)
+  return wholeCabinets ? copyCabinets(input, sourceIds, offset) : copyParts(input, sourceIds, offset)
 }
 
 /**
@@ -30,11 +33,9 @@ export function duplicatePanels(input: Project, ids: string[]): DuplicateResult 
  * everything in the project, with their joints and drawers. Each copied cabinet gets its own
  * name prefix ("Komoda" → "Komoda 2").
  */
-function copyCabinets(input: Project, ids: string[]): DuplicateResult {
+function copyCabinets(input: Project, ids: string[], offset?: Vec3): DuplicateResult {
   const source = input.panels.filter((p) => ids.includes(p.id))
-  const all = bbox(input.panels)!
-  const sel = bbox(source)!
-  const dx = all.max.x + 200 - sel.min.x
+  const move = offset ?? { x: bbox(input.panels)!.max.x + 200 - bbox(source)!.min.x, y: 0, z: 0 }
 
   const idMap = new Map(source.map((p) => [p.id, newId('p')]))
 
@@ -54,14 +55,14 @@ function copyCabinets(input: Project, ids: string[]): DuplicateResult {
     const prefix = prefixOf(name)
     if (prefix && prefixMap.has(prefix)) return prefixMap.get(prefix)! + name.slice(prefix.length)
     // A single loose board: mark it as a copy; boards of a cabinet without prefix keep their names.
-    return source.length === 1 ? `${name} (kopie)` : name
+    return source.length === 1 ? tr().names.copyOf(name) : name
   }
 
   const copies = source.map((p) => {
     const c = clonePanel(p)
     c.id = idMap.get(p.id)!
     c.name = rename(p.name)
-    c.pos.x += dx
+    for (const a of AXES) c.pos[a] += move[a]
     return c
   })
   const joints = input.joints
@@ -90,11 +91,13 @@ function copyCabinets(input: Project, ids: string[]): DuplicateResult {
 }
 
 /**
- * Copy parts of a cabinet into the same cabinet: each copy is moved a little along its
- * thickness (a shelf goes up) and stays joined to the panels the original ends against, so it
- * keeps following the carcass. Names continue the numbering ("police 3" → "police 4").
+ * Copy parts of a cabinet: by default each copy is moved a little along its thickness (a shelf
+ * goes up). It stays joined to the panels the original ends against, as long as it was not moved
+ * along that joint (a shelf moved up still spans between the same sides, so it keeps following
+ * the carcass); moved away, it is a loose board of the same size. Names continue the numbering
+ * ("police 3" → "police 4").
  */
-function copyParts(input: Project, ids: string[]): DuplicateResult {
+function copyParts(input: Project, ids: string[], offset?: Vec3): DuplicateResult {
   const source = input.panels.filter((p) => ids.includes(p.id))
   const idMap = new Map(source.map((p) => [p.id, newId('p')]))
   const taken = input.panels.map((p) => p.name)
@@ -105,13 +108,14 @@ function copyParts(input: Project, ids: string[]): DuplicateResult {
     const [name] = uniqueNames(taken, p.name.replace(/ \d+$/, ''), 1)
     taken.push(name)
     c.name = name
-    c.pos[p.thicknessAxis] += p.size[p.thicknessAxis] + 50
+    if (offset) for (const a of AXES) c.pos[a] += offset[a]
+    else c.pos[p.thicknessAxis] += p.size[p.thicknessAxis] + 50
     return c
   })
   // Joints among the copies, and the copies' own ends against panels that were not copied.
   // (A copied panel that other panels end against does not take those over: they keep the original.)
   const joints = input.joints
-    .filter((j) => idMap.has(j.butt))
+    .filter((j) => idMap.has(j.butt) && (idMap.has(j.over) || !offset || Math.abs(offset[j.axis]) < EPS))
     .map((j) => ({ ...j, id: newId('j'), butt: idMap.get(j.butt)!, over: idMap.get(j.over) ?? j.over }))
 
   const project = solve({ ...input, panels: [...input.panels, ...copies], joints: [...input.joints, ...joints] }).project

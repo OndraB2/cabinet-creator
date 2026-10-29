@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { Drawer, Panel, Project } from './types'
 import { DEFAULT_ROOM, emptyProject, makePanel } from './defaults'
 import { openingProblem } from './room'
@@ -15,6 +15,10 @@ import { partName, renameCabinet } from './names'
 import { drawerPartName, groupParts, shortName } from './groups'
 import { duplicatePanels } from './duplicate'
 import { rotatePanel, vec } from './geometry'
+import { setLang } from '../i18n'
+
+// The names and messages below are the Czech ones (Node would pick English from its locale).
+setLang('cs')
 
 const carcass = (o: Partial<CarcassOptions> = {}): Project => {
   const r = createCarcass(
@@ -676,6 +680,34 @@ describe('duplicating', () => {
     const { project } = duplicatePanels({ ...emptyProject(), panels: [b] }, [b.id])
     expect(project.panels.map((x) => x.name)).toEqual(['Deska', 'Deska (kopie)'])
   })
+
+  it('with a base point: a whole cabinet moves by exactly the picked offset', () => {
+    const p0 = carcass({ name: 'Komoda', shelves: 1 })
+    const ids = p0.panels.map((x) => x.id)
+    const { project, newIds } = duplicatePanels(p0, ids, vec(600, 0, -50))
+    const copies = project.panels.filter((x) => newIds.includes(x.id))
+    expect(copies).toHaveLength(ids.length)
+    for (const c of copies) {
+      const o = p0.panels.find((x) => x.name === c.name.replace('Komoda 2', 'Komoda'))!
+      expect([c.pos.x - o.pos.x, c.pos.y - o.pos.y, c.pos.z - o.pos.z]).toEqual([600, 0, -50])
+      expect(c.size).toEqual(o.size)
+    }
+  })
+
+  it('with a base point: a shelf moved up stays joined, moved sideways it is a loose board', () => {
+    const p0 = carcass({ name: 'Komoda', shelves: 1 })
+    const shelf = byName(p0, 'Komoda – police')
+    const up = duplicatePanels(p0, [shelf.id], vec(0, 150, 0))
+    const upCopy = up.project.panels.find((x) => up.newIds.includes(x.id))!
+    expect(upCopy.pos.y).toBe(shelf.pos.y + 150)
+    expect(up.project.joints.filter((j) => j.butt === upCopy.id)).toHaveLength(2)
+
+    const aside = duplicatePanels(p0, [shelf.id], vec(1000, 0, 0))
+    const asideCopy = aside.project.panels.find((x) => aside.newIds.includes(x.id))!
+    expect(asideCopy.pos.x).toBe(shelf.pos.x + 1000)
+    expect(asideCopy.size).toEqual(shelf.size)
+    expect(aside.project.joints.some((j) => j.butt === asideCopy.id)).toBe(false)
+  })
 })
 
 describe('copying shelves into another cabinet', () => {
@@ -762,8 +794,8 @@ describe('room', () => {
     // window on the left wall spans z 500..1700
     expect(snapDelta(p, [side.id], vec(0, 0, 395), 15).z).toBe(400)
     expect(openingProblem(r, door)).toBeNull()
-    expect(openingProblem(r, { ...door, offset: 2500 })).toBe('nevejde se do délky stěny')
-    expect(openingProblem(r, { ...win, sill: 1500 })).toBe('nevejde se pod strop')
+    expect(openingProblem(r, { ...door, offset: 2500 })).toBe('length')
+    expect(openingProblem(r, { ...win, sill: 1500 })).toBe('height')
   })
 
   it('in a room the next cabinet goes right next to the previous one', () => {
@@ -999,5 +1031,32 @@ describe('decor look from the price list name', () => {
     expect(lum(decorLook('DTDL H1176 ST37 Dub Halifax bílý')!.color)).toBeGreaterThan(lum(oak))
     expect(lum(decorLook('DTDL H3133 ST12 Dub Davos tmavý')!.color)).toBeLessThan(lum(oak))
     expect(decorLook('DTDL 5529 SN Oregon 2800/2070/38')).toBeNull()
+  })
+})
+
+describe('English', () => {
+  afterEach(() => setLang('cs'))
+
+  it('names new parts, defaults and messages in the current language', () => {
+    setLang('en')
+    const p = carcass({ name: 'Kitchen', shelves: 1 })
+    expect(p.panels.map((x) => x.name)).toEqual(
+      expect.arrayContaining(['Kitchen – left side', 'Kitchen – bottom', 'Kitchen – shelf']),
+    )
+    expect(emptyProject().materials[0].name).toBe('Chipboard white 18 mm')
+    expect(drawerPartName('Kitchen – door 2', 'Kitchen – door')).toBe('Leaf 2')
+    expect(copyInside(p, [])).toBe('Select the shelves or dividers you want to copy.')
+  })
+
+  it('cut list CSV for English Excel, Demos order stays in its Czech format', async () => {
+    const { cutListCsv, demosCsv } = await import('../io/files')
+    setLang('en')
+    const list = buildCutList(carcass({ width: 600.5 }))
+    const csv = cutListCsv(list)
+    expect(csv.split('\r\n')[0]).toBe(
+      '\uFEFFNo.,Name,Material,Cut length,Cut width,Thickness,Edge L1,Edge L2,Edge W1,Edge W2,Grain,Finished length,Finished width,Qty',
+    )
+    expect(csv).toContain('"Bottom, Top",Chipboard white 18 mm,564.5,')
+    expect(demosCsv(list)).toContain(';Bottom, Top;564,5;')
   })
 })

@@ -1,5 +1,6 @@
 import type { Axis, EdgeBand, Material, Panel, Project, Room, Vec3 } from './types'
 import { longestFaceAxis, newId } from './geometry'
+import { tr } from '../i18n'
 
 export const DEFAULT_MATERIALS: Material[] = [
   { id: 'm_dtd_white', name: 'DTD bílá 18 mm', thickness: 18, grain: false, color: '#ece9e2' },
@@ -25,6 +26,12 @@ export const DEFAULT_ROOM: Room = {
   openings: [],
 }
 
+/** A default material or band named in the current language. */
+export const localDefault = <T extends Material | EdgeBand>(x: T, names: Record<string, string>): T => ({
+  ...x,
+  name: names[x.id] ?? x.name,
+})
+
 export const PROJECT_VERSION = 2
 
 /** Default materials introduced in each data version, added once to older projects. */
@@ -35,11 +42,11 @@ export const MATERIALS_ADDED_IN: Record<number, string[]> = {
 export function emptyProject(): Project {
   return {
     version: PROJECT_VERSION,
-    name: 'Nový projekt',
+    name: tr().names.newProject,
     panels: [],
     joints: [],
-    materials: DEFAULT_MATERIALS.map((m) => ({ ...m })),
-    bands: DEFAULT_BANDS.map((b) => ({ ...b })),
+    materials: DEFAULT_MATERIALS.map((m) => localDefault(m, tr().names.materials)),
+    bands: DEFAULT_BANDS.map((b) => localDefault(b, tr().names.bands)),
     drawers: [],
     settings: { deductBanding: true, premillAllowance: 0 },
   }

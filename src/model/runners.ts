@@ -5,10 +5,8 @@ import type { Drawer } from './types'
  * maker states is set; the rest of the drawer stays as it is.
  */
 export interface RunnerPreset {
+  /** Also the key of its name and note (where the numbers come from) in the texts. */
   id: string
-  label: string
-  /** Where the numbers come from, shown under the choice. */
-  note: string
   values: Partial<
     Pick<
       Drawer,
@@ -20,20 +18,14 @@ export interface RunnerPreset {
 export const RUNNER_PRESETS: RunnerPreset[] = [
   {
     id: 'blum-tandem',
-    label: 'Blum TANDEM / MOVENTO',
-    note: 'Vnitřní šířka šuplíku = světlost − 42 mm, dno zapuštěné 13 mm od spodní hrany bočnic.',
     values: { runner: 'under', sideInset: 21, bottomRaise: 13, overhang: 'sidesFront', runnerLength: null },
   },
   {
     id: 'hettich-quadro-21',
-    label: 'Hettich Quadro (IW 21)',
-    note: 'IW 21: vnitřek bočnice 21 mm od stěny korpusu, bočnice přesahují dno o 12–13 mm.',
     values: { runner: 'under', sideInset: 21, bottomRaise: 13, overhang: 'sides', runnerLength: null },
   },
   {
     id: 'hettich-quadro-23',
-    label: 'Hettich Quadro (IW 23)',
-    note: 'IW 23: vnitřek bočnice 23 mm od stěny korpusu, dno mezi stěnami 13 mm nad spodní hranou bočnic, mezera pod dnem 27,5 mm, přední stěna stojí na dně.',
     values: {
       runner: 'under',
       sideInset: 23,
@@ -46,8 +38,6 @@ export const RUNNER_PRESETS: RunnerPreset[] = [
   },
   {
     id: 'ball',
-    label: 'Kuličkové boční (vůle 13 mm)',
-    note: 'Boční kuličkové výsuvy: šuplík o 2 × 13 mm užší než světlost.',
     values: { runner: 'ball', sideClearance: 13, runnerLength: null },
   },
 ]

@@ -1,6 +1,7 @@
 import type { Drawer, Panel, Project, Vec3 } from './types'
 import { bbox } from './geometry'
-import { NAME_SEPARATOR, cabinetOf, cabinetPrefix } from './names'
+import { NAME_SEPARATOR, cabinetOf, cabinetPrefix, capitalize } from './names'
+import { tr } from '../i18n'
 
 export interface DrawerGroup {
   drawer: Drawer
@@ -48,7 +49,7 @@ export function groupParts(project: Project): PartGroups {
     const box = bbox(panels)
     cabinets.push({
       key: p.id,
-      label: prefix || `Skříňka ${++unnamed}`,
+      label: prefix || tr().names.cabinetN(++unnamed),
       prefix,
       panels,
       drawers,
@@ -61,7 +62,7 @@ export function groupParts(project: Project): PartGroups {
 /** A part's name inside its cabinet group: without the cabinet prefix, capitalised. */
 export function shortName(name: string, prefix: string): string {
   const rest = prefix && name.startsWith(prefix + NAME_SEPARATOR) ? name.slice(prefix.length + NAME_SEPARATOR.length) : name
-  return rest ? rest[0].toUpperCase() + rest.slice(1) : name
+  return rest ? capitalize(rest) : name
 }
 
 /**
@@ -71,10 +72,10 @@ export function shortName(name: string, prefix: string): string {
 export function drawerPartName(name: string, drawerName: string): string {
   if (!name.startsWith(drawerName)) return name
   const rest = name.slice(drawerName.length) // " 2 – čelo", " – čelo", " 2" or ""
-  if (rest === '') return 'Dvířka'
+  if (rest === '') return capitalize(tr().names.doors)
   const leaf = /^ (\d+)$/.exec(rest)
-  if (leaf) return `Křídlo ${leaf[1]}`
+  if (leaf) return tr().names.leaf(Number(leaf[1]))
   const m = /^ (\d+)( – .*)$/.exec(rest)
   const role = (m ? m[2] : rest).replace(/^ – /, '')
-  return m ? `${m[1]}. ${role}` : role[0].toUpperCase() + role.slice(1)
+  return m ? `${m[1]}. ${role}` : capitalize(role)
 }

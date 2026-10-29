@@ -2,9 +2,10 @@ import { useRef } from 'react'
 import { useStore } from 'zustand'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
-import { copySelection, handleResult, startPaste } from '../store/actions'
+import { copySelection, handleResult, startPaste, toggleDuplicate } from '../store/actions'
 import { DEFAULT_ROOM } from '../model/defaults'
 import { readProjectFile, saveProjectFile } from '../io/files'
+import { LANGS, setLang, useLang, useT } from '../i18n'
 
 /** All panels connected to the selection through joints. */
 function connectedTo(ids: string[]): string[] {
@@ -36,6 +37,9 @@ export function Toolbar() {
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0)
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0)
   const fileRef = useRef<HTMLInputElement>(null)
+  const lang = useLang((s) => s.lang)
+  const duplicating = useUiStore((s) => !!s.duplicating)
+  const { lang: langT, common, errors, toolbar: t } = useT()
 
   const any = selection.length > 0
 
@@ -50,24 +54,24 @@ export function Toolbar() {
             className="project-name"
             value={project.name}
             onChange={(e) => store.rename(e.target.value)}
-            aria-label="Název projektu"
+            aria-label={t.projectName}
           />
         </div>
 
         <div className="tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'design'} onClick={() => setTab('design')}>
-            Návrh
+            {t.design}
           </button>
           <button role="tab" aria-selected={tab === 'cutlist'} onClick={() => setTab('cutlist')}>
-            Kusovník
+            {t.cutList}
           </button>
         </div>
 
         <div className="toolbar__group toolbar__group--end">
-          <button disabled={!canUndo} onClick={() => useProjectStore.temporal.getState().undo()} title="Zpět (Ctrl+Z)">
+          <button disabled={!canUndo} onClick={() => useProjectStore.temporal.getState().undo()} title={t.undo}>
             ↶
           </button>
-          <button disabled={!canRedo} onClick={() => useProjectStore.temporal.getState().redo()} title="Znovu (Ctrl+Y)">
+          <button disabled={!canRedo} onClick={() => useProjectStore.temporal.getState().redo()} title={t.redo}>
             ↷
           </button>
           <button
@@ -81,21 +85,21 @@ export function Toolbar() {
             }}
             aria-pressed={!!project.room?.enabled}
           >
-            Místnost…
+            {t.room}
           </button>
-          <button onClick={() => openDialog('materials')}>Materiály</button>
+          <button onClick={() => openDialog('materials')}>{t.materials}</button>
           <button
             onClick={() => {
-              if (project.panels.length && !confirm('Zahodit aktuální projekt a začít nový?')) return
+              if (project.panels.length && !confirm(t.confirmNew)) return
               store.newProject()
               setSelection([])
               fit()
             }}
           >
-            Nový
+            {t.new}
           </button>
-          <button onClick={() => fileRef.current?.click()}>Otevřít</button>
-          <button onClick={() => saveProjectFile(project)}>Uložit</button>
+          <button onClick={() => fileRef.current?.click()}>{t.open}</button>
+          <button onClick={() => saveProjectFile(project)}>{t.save}</button>
           <input
             ref={fileRef}
             type="file"
@@ -110,59 +114,66 @@ export function Toolbar() {
                 setSelection([])
                 fit()
               } catch (err) {
-                notify(err instanceof Error ? err.message : 'Soubor nejde načíst.')
+                notify(err instanceof Error ? err.message : errors.cannotRead)
               }
             }}
           />
+          <span className="segmented" role="group" aria-label={langT.title} title={langT.title}>
+            {LANGS.map((l) => (
+              <button key={l} aria-pressed={lang === l} onClick={() => setLang(l)}>
+                {langT[l]}
+              </button>
+            ))}
+          </span>
         </div>
       </div>
       {tab === 'design' && (
         <div className="toolbar__row toolbar__row--tools">
           <div className="toolbar__group">
-            <span className="toolbar__label">Přidat</span>
-            <button onClick={() => handleResult(store.addPanel('side'))} title="Svislá deska (bok)">
-              Bok
+            <span className="toolbar__label">{t.add}</span>
+            <button onClick={() => handleResult(store.addPanel('side'))} title={t.sideTitle}>
+              {t.side}
             </button>
-            <button onClick={() => handleResult(store.addPanel('horizontal'))} title="Vodorovná deska (dno, police)">
-              Vodorovná
+            <button onClick={() => handleResult(store.addPanel('horizontal'))} title={t.horizontalTitle}>
+              {t.horizontal}
             </button>
-            <button onClick={() => handleResult(store.addPanel('back'))} title="Deska v rovině čela (záda, dvířka)">
-              Čelní
+            <button onClick={() => handleResult(store.addPanel('back'))} title={t.frontalTitle}>
+              {t.frontal}
             </button>
             <button className="primary" onClick={() => openDialog('carcass')}>
-              Korpus…
+              {t.carcass}
             </button>
           </div>
 
           <div className="toolbar__group">
-            <span className="toolbar__label">Dovnitř</span>
+            <span className="toolbar__label">{t.inside}</span>
             <button
               aria-pressed={placing === 'shelf'}
               onClick={() => setPlacing(placing === 'shelf' ? null : 'shelf')}
-              title="Najeď do skříňky a klikni – police vyplní přihrádku"
+              title={t.shelfTitle}
             >
-              + Police
+              {t.shelf}
             </button>
             <button
               aria-pressed={placing === 'partition'}
               onClick={() => setPlacing(placing === 'partition' ? null : 'partition')}
-              title="Najeď do skříňky a klikni – příčka vyplní přihrádku"
+              title={t.partitionTitle}
             >
-              + Příčka
+              {t.partition}
             </button>
             <button
               aria-pressed={placing === 'drawer'}
               onClick={() => setPlacing(placing === 'drawer' ? null : 'drawer')}
-              title="Najeď do přihrádky a klikni – šuplíky ji vyplní"
+              title={t.drawersTitle}
             >
-              + Šuplíky
+              {t.drawers}
             </button>
             <button
               aria-pressed={placing === 'doors'}
               onClick={() => setPlacing(placing === 'doors' ? null : 'doors')}
-              title="Najeď na skříň a klikni – dvířka ji zakryjí"
+              title={t.doorsTitle}
             >
-              + Dvířka
+              {t.doors}
             </button>
           </div>
 
@@ -170,9 +181,9 @@ export function Toolbar() {
             <button
               aria-pressed={measuring}
               onClick={() => setMeasuring(!measuring)}
-              title="Změří vzdálenost podél osy X, Y nebo Z, body se přichytí ke stěnám desek (M)"
+              title={t.measureTitle}
             >
-              Metr
+              {t.measure}
             </button>
           </div>
 
@@ -180,34 +191,30 @@ export function Toolbar() {
             <button
               disabled={!any}
               onClick={copySelection}
-              title="Zkopíruje vybrané police/příčky pro vložení do jiné skříně (Ctrl+C)"
+              title={t.copyTitle}
             >
-              Kopírovat
+              {t.copy}
             </button>
             <button
               disabled={!clipboard}
               aria-pressed={placing === 'paste'}
               onClick={() => (placing === 'paste' ? setPlacing(null) : startPaste())}
-              title="Vloží zkopírované police/příčky – klikni do skříně (Ctrl+V)"
+              title={t.pasteTitle}
             >
-              Vložit{clipboard ? ` (${clipboard.length})` : ''}
+              {t.paste}{clipboard ? ` (${clipboard.length})` : ''}
             </button>
-            <button disabled={!any} onClick={() => handleResult(store.duplicatePanels(selection))}>
-              Duplikovat
+            <button disabled={!any && !duplicating} aria-pressed={duplicating} onClick={toggleDuplicate} title={t.duplicateTitle}>
+              {t.duplicate}
             </button>
-            <button disabled={!any} onClick={() => setSelection(connectedTo(selection))} title="Vybere celý korpus">
-              Vybrat spojené
+            <button disabled={!any} onClick={() => setSelection(connectedTo(selection))} title={t.selectJoinedTitle}>
+              {t.selectJoined}
             </button>
             <button
               disabled={!any || !project.room?.enabled}
               onClick={() => handleResult(store.centerInRoom(selection))}
-              title={
-                project.room?.enabled
-                  ? 'Posune vybrané skříně doprostřed mezi levou a pravou stěnu místnosti'
-                  : 'Funguje se zapnutou místností (Místnost…)'
-              }
+              title={project.room?.enabled ? t.centerInRoomTitle : t.centerNeedsRoom}
             >
-              Na střed místnosti
+              {t.centerInRoom}
             </button>
             <button
               disabled={!any}
@@ -217,7 +224,7 @@ export function Toolbar() {
                 setSelection([])
               }}
             >
-              Smazat
+              {common.delete}
             </button>
           </div>
         </div>

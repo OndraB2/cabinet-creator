@@ -1,5 +1,6 @@
 import type { Joint, Panel, Project } from './types'
 import { rebuildDrawers, trimForInsetDoors } from './drawers'
+import { tr } from '../i18n'
 import {
   AXES,
   EPS,
@@ -67,7 +68,7 @@ export function solve(input: Project): SolveResult {
     }
   }
   if (order.length < project.panels.length) {
-    warnings.push('Spoje tvoří kruh – rozměry nemusí sedět, zkontroluj spoje.')
+    warnings.push(tr().errors.jointLoop)
     for (const p of project.panels) if (!order.includes(p.id)) order.push(p.id)
   }
 
@@ -82,7 +83,7 @@ export function solve(input: Project): SolveResult {
       } else if (j.buttEnd === 'min') setMin(b, j.axis, pmax(o, j.axis) + j.offset)
       else setMax(b, j.axis, pmin(o, j.axis) - j.offset)
       if (b.size[j.axis] < MIN_SIZE) {
-        warnings.push(`Deska „${b.name}“ by měla nulový nebo záporný rozměr – zkontroluj polohu desek.`)
+        warnings.push(tr().errors.negativeSize(b.name))
         b.size[j.axis] = MIN_SIZE
       }
     }
@@ -131,12 +132,12 @@ export function makeCornerJoint(input: Project, overId: string, buttId: string):
   const over = project.panels.find((p) => p.id === overId)
   const butt = project.panels.find((p) => p.id === buttId)
   if (!over || !butt) return 'Deska nenalezena.'
-  if (over.thicknessAxis === butt.thicknessAxis) return 'Desky musí být na sebe kolmé.'
+  if (over.thicknessAxis === butt.thicknessAxis) return tr().errors.mustBePerpendicular
 
   const axis1 = over.thicknessAxis
   const axis2 = butt.thicknessAxis
   const third = otherAxis(axis1, axis2)
-  if (!panelsOverlapOn(over, butt, third)) return 'Desky se v rohu nepřekrývají – nejdřív je přisuň k sobě.'
+  if (!panelsOverlapOn(over, butt, third)) return tr().errors.cornerNoOverlap
 
   project.joints = withoutJointsBetween(project, overId, buttId)
 
@@ -153,7 +154,7 @@ export function makeCornerJoint(input: Project, overId: string, buttId: string):
 
 /** Join two selected panels: keep the geometry if they already touch, else make a corner joint. */
 export function joinPanels(input: Project, firstId: string, secondId: string): Project | string {
-  if (jointBetween(input, firstId, secondId)) return 'Tyto desky už jsou spojené.'
+  if (jointBetween(input, firstId, secondId)) return tr().errors.alreadyJoined
   const first = input.panels.find((p) => p.id === firstId)
   const second = input.panels.find((p) => p.id === secondId)
   if (!first || !second) return 'Deska nenalezena.'
@@ -165,7 +166,7 @@ export function joinPanels(input: Project, firstId: string, secondId: string): P
 /** Swap which panel runs through at an existing joint (side over bottom ↔ bottom between sides). */
 export function swapJoint(input: Project, a: string, b: string): Project | string {
   const j = jointBetween(input, a, b)
-  if (!j) return 'Vybrané desky nejsou spojené.'
-  if (j.flush) return 'Deska je zarovnaná s hranou druhé desky – tady se přesah prohodit nedá.'
+  if (!j) return tr().errors.notJoined
+  if (j.flush) return tr().errors.flushNoSwap
   return makeCornerJoint(input, j.butt, j.over)
 }

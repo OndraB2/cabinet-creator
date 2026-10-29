@@ -1,12 +1,21 @@
 import { create } from 'zustand'
 import { temporal } from 'zundo'
 import type { Axis, Drawer, EdgeBand, Joint, Material, Panel, Project, Room, Settings, Vec3 } from '../model/types'
-import { DEFAULT_MATERIALS, DEFAULT_ROOM, MATERIALS_ADDED_IN, PROJECT_VERSION, emptyProject, makePanel } from '../model/defaults'
+import {
+  DEFAULT_MATERIALS,
+  DEFAULT_ROOM,
+  MATERIALS_ADDED_IN,
+  PROJECT_VERSION,
+  emptyProject,
+  localDefault,
+  makePanel,
+} from '../model/defaults'
 import { joinPanels, solve, swapJoint } from '../model/joints'
 import { insertBetween, type InsertOptions } from '../model/insert'
 import { createCarcass, nextOrigin, type CarcassOptions } from '../model/templates'
 import { centerInRoom, movedProject } from '../model/snapping'
-import { renameCabinet } from '../model/names'
+import { capitalize, renameCabinet } from '../model/names'
+import { tr } from '../i18n'
 import { duplicatePanels } from '../model/duplicate'
 import { pasteInside, type ClipItem } from '../model/place'
 import { AXES, clonePanel, rotatePanel, vec } from '../model/geometry'
@@ -29,7 +38,7 @@ interface ProjectState {
   setDimension(id: string, field: 'pos' | 'size', axis: Axis, value: number): void
   rotatePanel(id: string, about: Axis): void
   movePanels(ids: string[], delta: Vec3): void
-  duplicatePanels(ids: string[]): Result
+  duplicatePanels(ids: string[], offset?: Vec3): Result
   deletePanels(ids: string[]): void
   join(first: string, second: string): Result
   swap(a: string, b: string): Result
@@ -56,7 +65,7 @@ export function normalizeProject(raw: Partial<Project>): Project {
   for (let v = (raw.version ?? 1) + 1; v <= PROJECT_VERSION; v++) {
     for (const id of MATERIALS_ADDED_IN[v] ?? []) {
       const m = DEFAULT_MATERIALS.find((x) => x.id === id)
-      if (m && !materials.some((x) => x.id === id)) materials.push({ ...m })
+      if (m && !materials.some((x) => x.id === id)) materials.push(localDefault(m, tr().names.materials))
     }
   }
   return {
@@ -111,12 +120,13 @@ export const useProjectStore = create<ProjectState>()(
           const mat = p.materials.find((m) => m.thickness >= 10) ?? p.materials[0]
           const t = mat.thickness
           const origin = nextOrigin(p)
+          const n = tr().names
           const panel =
             kind === 'side'
-              ? makePanel('Bok', mat.id, 'x', origin, vec(t, 720, 560), 'y')
+              ? makePanel(capitalize(n.side), mat.id, 'x', origin, vec(t, 720, 560), 'y')
               : kind === 'horizontal'
-                ? makePanel('Deska', mat.id, 'y', origin, vec(600, t, 560), 'x')
-                : makePanel('Záda', mat.id, 'z', origin, vec(600, 720, t), 'y')
+                ? makePanel(capitalize(n.board), mat.id, 'y', origin, vec(600, t, 560), 'x')
+                : makePanel(capitalize(n.back), mat.id, 'z', origin, vec(600, 720, t), 'y')
           commit({ ...p, panels: [...p.panels, panel] })
           return ok([panel.id])
         },
@@ -178,8 +188,8 @@ export const useProjectStore = create<ProjectState>()(
           set({ project: movedProject(get().project, movable, delta) })
         },
 
-        duplicatePanels(ids) {
-          const r = duplicatePanels(get().project, ids)
+        duplicatePanels(ids, offset) {
+          const r = duplicatePanels(get().project, ids, offset)
           set({ project: r.project })
           return ok(r.newIds)
         },
@@ -197,7 +207,7 @@ export const useProjectStore = create<ProjectState>()(
 
         join(first, second) {
           if (get().project.panels.some((x) => (x.id === first || x.id === second) && x.drawerId))
-            return 'Díly šuplíků se upravují přes nastavení šuplíků.'
+            return tr().errors.drawerPartsViaDialog
           const r = joinPanels(get().project, first, second)
           if (typeof r === 'string') return r
           commit(r)
@@ -229,8 +239,8 @@ export const useProjectStore = create<ProjectState>()(
 
         deleteMaterial(id) {
           const p = get().project
-          if (p.panels.some((x) => x.materialId === id)) return 'Materiál je použitý na některé desce.'
-          if (p.materials.length <= 1) return 'Musí zůstat aspoň jeden materiál.'
+          if (p.panels.some((x) => x.materialId === id)) return tr().errors.materialInUse
+          if (p.materials.length <= 1) return tr().errors.keepOneMaterial
           commit({ ...p, materials: p.materials.filter((x) => x.id !== id) })
           return ok()
         },
