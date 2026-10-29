@@ -15,10 +15,10 @@ function NoView({ onRetry }: { onRetry: () => void }) {
 }
 
 /**
- * Keeps the rest of the app working when the 3D view fails – typically a browser without
- * WebGL (hardware acceleration off or the GPU blocked).
+ * Keeps the rest of the app working when a 3D view fails – typically a browser without
+ * WebGL (hardware acceleration off or the GPU blocked). Shows `fallback`, else a message.
  */
-export class ViewportBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+export class ViewportBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, { failed: boolean }> {
   state = { failed: false }
 
   static getDerivedStateFromError() {
@@ -26,6 +26,7 @@ export class ViewportBoundary extends Component<{ children: ReactNode }, { faile
   }
 
   render() {
-    return this.state.failed ? <NoView onRetry={() => this.setState({ failed: false })} /> : this.props.children
+    if (!this.state.failed) return this.props.children
+    return this.props.fallback ?? <NoView onRetry={() => this.setState({ failed: false })} />
   }
 }

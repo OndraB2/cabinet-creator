@@ -25,7 +25,7 @@ export interface Tape {
 export const MAX_TAPES = 12
 
 export type ViewPreset = '3d' | 'front' | 'side' | 'top'
-export type Dialog = null | 'carcass' | 'insert' | 'materials' | 'drawer' | 'room'
+export type Dialog = null | 'carcass' | 'insert' | 'materials' | 'drawer' | 'room' | 'library'
 
 interface UiState {
   /** Selected panel ids in click order (the first one runs through when joining). */
@@ -75,8 +75,11 @@ interface UiState {
   /** Axis lock of the tape measure and of duplicating (null = automatic / free). */
   measureLock: Axis | null
   tapes: Tape[]
-  /** Duplicating with a base point: the panels to copy and the point picked on them (null = not yet). */
-  duplicating: { ids: string[]; base: Vec3 | null } | null
+  /**
+   * Duplicating with a base point: the panels to copy and the point picked on them (null = not
+   * yet). With `move` they are moved instead – placing a cabinet just inserted from the library.
+   */
+  duplicating: { ids: string[]; base: Vec3 | null; move?: boolean } | null
 
   select(id: string, additive: boolean): void
   setSelection(ids: string[]): void

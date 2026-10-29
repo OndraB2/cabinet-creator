@@ -1,6 +1,7 @@
 import type { Project } from '../model/types'
 import type { CutListSummary } from '../model/cutlist'
 import { fmt } from '../model/geometry'
+import { isCabinetTemplate, type CabinetTemplate } from '../model/cabinetFile'
 import { tr } from '../i18n'
 
 export function download(filename: string, content: string, type: string) {
@@ -22,6 +23,17 @@ export async function readProjectFile(file: File): Promise<Project> {
   const data = JSON.parse(await file.text())
   if (!data || !Array.isArray(data.panels)) throw new Error(tr().errors.notAProject)
   return data as Project
+}
+
+/** One cabinet from the library, to keep or pass on. */
+export function saveCabinetFile(cabinet: CabinetTemplate) {
+  download(`${safeName(cabinet.name)}.unit.json`, JSON.stringify(cabinet, null, 2), 'application/json')
+}
+
+export async function readCabinetFile(file: File): Promise<CabinetTemplate> {
+  const data = JSON.parse(await file.text())
+  if (!isCabinetTemplate(data)) throw new Error(tr().library.notACabinet)
+  return data
 }
 
 /**

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { useThree, type RootState } from '@react-three/fiber'
 import type { Axis, Panel, Room, Vec3 } from '../model/types'
-import { AXES, pmax, pmin } from '../model/geometry'
+import { AXES, bbox, pmax, pmin } from '../model/geometry'
 import { roomHit, snapToPlanes, type SnapPlanes } from '../model/measure'
 
 /** Snap distance on screen. */
@@ -27,15 +27,24 @@ export const screenOf =
     return [(p.x * size.width) / 2, (p.y * size.height) / 2]
   }
 
+const boxCorners = (min: Vec3, max: Vec3): Vec3[] =>
+  [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({
+    x: i & 1 ? max.x : min.x,
+    y: i & 2 ? max.y : min.y,
+    z: i & 4 ? max.z : min.z,
+  }))
+
 /** The eight corners of each panel. */
 export function panelCorners(panels: Panel[]): Vec3[] {
-  return panels.flatMap((p) =>
-    [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({
-      x: i & 1 ? pmax(p, 'x') : pmin(p, 'x'),
-      y: i & 2 ? pmax(p, 'y') : pmin(p, 'y'),
-      z: i & 4 ? pmax(p, 'z') : pmin(p, 'z'),
-    })),
-  )
+  return panels.flatMap((p) => boxCorners({ x: pmin(p, 'x'), y: pmin(p, 'y'), z: pmin(p, 'z') }, { x: pmax(p, 'x'), y: pmax(p, 'y'), z: pmax(p, 'z') }))
+}
+
+/** The eight outer corners of each group of panels (a whole cabinet with its fronts). */
+export function groupCorners(groups: Panel[][]): Vec3[] {
+  return groups.flatMap((g) => {
+    const box = bbox(g)
+    return box ? boxCorners(box.min, box.max) : []
+  })
 }
 
 function isPanel(o: THREE.Object3D | null): boolean {
@@ -47,7 +56,8 @@ function isPanel(o: THREE.Object3D | null): boolean {
  * The point under the pointer on a panel (or the room), snapped onto the `planes` near it –
  * onto faces, edges and corners. Into empty space it lies on a plane through `from` – facing
  * the camera, or level with `flat` – else on the floor. With `corners`, one close to the pointer
- * on screen wins outright.
+ * on screen wins outright – from the first set that has one, so the outer corners of a whole
+ * cabinet can come before the corners of its boards that lie a few millimetres off them.
  */
 export function pickPoint(
   e: PointerEvent,
@@ -55,23 +65,25 @@ export function pickPoint(
   planes: SnapPlanes,
   room: Room | undefined,
   from: Vec3 | null,
-  corners: Vec3[] = [],
+  corners: Vec3[][] = [],
   flat = false,
 ): PointHit | null {
   const rect = gl.domElement.getBoundingClientRect()
   const toScreen = screenOf({ camera, size })
   const pointer: [number, number] = [e.clientX - rect.left - size.width / 2, size.height / 2 - (e.clientY - rect.top)]
-  let corner: Vec3 | null = null
-  let best = CORNER_PX
-  for (const c of corners) {
-    const [x, y] = toScreen(c)
-    const d = Math.hypot(x - pointer[0], y - pointer[1])
-    if (d < best) {
-      best = d
-      corner = c
+  for (const set of corners) {
+    let corner: Vec3 | null = null
+    let best = CORNER_PX
+    for (const c of set) {
+      const [x, y] = toScreen(c)
+      const d = Math.hypot(x - pointer[0], y - pointer[1])
+      if (d < best) {
+        best = d
+        corner = c
+      }
     }
+    if (corner) return { point: { ...corner }, normal: null }
   }
-  if (corner) return { point: { ...corner }, normal: null }
 
   const ndc = new THREE.Vector2(((e.clientX - rect.left) / size.width) * 2 - 1, -((e.clientY - rect.top) / size.height) * 2 + 1)
   raycaster.setFromCamera(ndc, camera)

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Axis, Drawer, EdgeBand, Material, Room, RoomOpening, RoomWall } from '../model/types'
 import {
   DEFAULT_SIDE_INSET,
@@ -21,26 +21,34 @@ import { useUiStore } from '../store/uiStore'
 import { handleResult } from '../store/actions'
 import { NumInput } from './NumInput'
 import { CatalogCodeInput } from './CatalogCodeInput'
+import { DrawerPreview } from './DrawerSection'
+import { CabinetPreview } from './CabinetPreview'
+import { drawerSection, type SectionKey } from '../model/drawerSection'
 import { RUNNER_PRESETS, applyPreset, matchPreset } from '../model/runners'
 import { LOOKS, decorLook, lookOf, type Look } from '../model/decor'
-import { useT } from '../i18n'
+import { locale, useT } from '../i18n'
+import { useLibrary } from '../store/library'
+import { extractCabinet } from '../model/cabinetFile'
+import { readCabinetFile, saveCabinetFile } from '../io/files'
 
 function Modal({
   title,
   children,
   onClose,
   wide = false,
+  className,
 }: {
   title: string
   children: ReactNode
   onClose: () => void
   /** Room for wider tables. */
   wide?: boolean
+  className?: string
 }) {
   const t = useT().common
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={wide ? 'modal modal--wide' : 'modal'} role="dialog" aria-label={title}>
+      <div className={['modal', wide && 'modal--wide', className].filter(Boolean).join(' ')} role="dialog" aria-label={title}>
         <div className="modal__head">
           <h2>{title}</h2>
           <button className="icon" onClick={onClose} aria-label={t.close}>
@@ -522,10 +530,22 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
   const [gapText, setGapText] = useState(draft.boxGap === undefined ? '' : fmt(draft.boxGap))
   const set = (change: Partial<Drawer>) => setD({ ...d, ...change })
 
-  const build = useMemo(
-    () => buildDrawer({ ...project, panels: project.panels.filter((p) => p.drawerId !== d.id) }, d),
-    [project, d],
-  )
+  // the project without the parts of this drawer, which are built anew
+  const others = useMemo(() => ({ ...project, panels: project.panels.filter((p) => p.drawerId !== d.id) }), [project, d.id])
+  const build = useMemo(() => buildDrawer(others, d), [others, d])
+  const section = useMemo(() => (build && !doors ? drawerSection(others, d, build) : null), [others, d, build, doors])
+  // a field and its dimension or part in the section light up together: the one pointed at,
+  // else the one being typed into
+  const [hovered, setHovered] = useState<SectionKey | null>(null)
+  const [focused, setFocused] = useState<SectionKey | null>(null)
+  const focus = hovered ?? focused
+  const link = (key: SectionKey) => ({
+    className: focus === key ? 'field field--linked' : 'field',
+    onFocus: () => setFocused(key),
+    onBlur: () => setFocused(null),
+    onMouseEnter: () => setHovered(key),
+    onMouseLeave: () => setHovered(null),
+  })
   const groups = useMemo(
     () => (build ? buildCutList({ ...project, panels: build.panels }).groups : []),
     [project, build],
@@ -546,297 +566,300 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
   }
 
   return (
-    <Modal title={exists ? t.edit(d.name) : doors ? t.newDoors : t.newDrawers} onClose={onClose}>
-      <div className="form">
-        <div className="form__row2">
-          <label className="field">
-            <span>{common.name}</span>
-            <input value={d.name} onChange={(e) => set({ name: e.target.value })} />
-          </label>
-          <label className="field">
-            <span>{doors ? t.leafCount : t.drawerCount}</span>
-            <NumInput value={d.count} min={1} suffix={common.pcs} onCommit={(count) => set({ count: Math.floor(count) })} />
-          </label>
-        </div>
-        {doors && d.count === 1 && (
-          <label className="field">
-            <span>{t.hinges}</span>
-            <select value={d.hinge ?? 'left'} onChange={(e) => set({ hinge: e.target.value as Drawer['hinge'] })}>
-              <option value="left">{common.left}</option>
-              <option value="right">{common.right}</option>
-            </select>
-          </label>
-        )}
-        {doors && pick && (
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={!sameRefs(d, pick)}
-              onChange={(e) => set(e.target.checked ? cabinetSpan(project, pick) : pick)}
-            />
-            {t.wholeCabinet}
-          </label>
-        )}
-        {!doors && (
-          <label className="field">
-            <span>{t.frontHeights}</span>
-            <input
-              value={heightsText}
-              placeholder={t.evenly}
-              onChange={(e) => {
-                setHeightsText(e.target.value)
-                const h = parseHeights(e.target.value)
-                if (h) set({ frontHeights: h })
-              }}
-            />
-          </label>
-        )}
-        {!doors && (
-          <>
-            <h3>{t.runners}</h3>
+    <Modal title={exists ? t.edit(d.name) : doors ? t.newDoors : t.newDrawers} onClose={onClose} className={doors ? undefined : 'modal--drawer'}>
+      <div className={doors ? undefined : 'drawer-layout'}>
+        <div className="form">
+          <div className="form__row2">
             <label className="field">
-              <span>{t.runnerSystem}</span>
-              <select
-                value={matchPreset(d)?.id ?? ''}
-                onChange={(e) => {
-                  const preset = RUNNER_PRESETS.find((p) => p.id === e.target.value)
-                  if (preset) setD(applyPreset(d, preset))
-                }}
-              >
-                <option value="" disabled>
-                  {t.custom}
-                </option>
-                {RUNNER_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {runnerPresets[p.id].label}
-                  </option>
-                ))}
+              <span>{common.name}</span>
+              <input value={d.name} onChange={(e) => set({ name: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>{doors ? t.leafCount : t.drawerCount}</span>
+              <NumInput value={d.count} min={1} suffix={common.pcs} onCommit={(count) => set({ count: Math.floor(count) })} />
+            </label>
+          </div>
+          {doors && d.count === 1 && (
+            <label className="field">
+              <span>{t.hinges}</span>
+              <select value={d.hinge ?? 'left'} onChange={(e) => set({ hinge: e.target.value as Drawer['hinge'] })}>
+                <option value="left">{common.left}</option>
+                <option value="right">{common.right}</option>
               </select>
             </label>
-            {matchPreset(d) && (
-              <p className="hint">
-                {runnerPresets[matchPreset(d)!.id].note} {t.checkCatalogue}
-              </p>
-            )}
-            <div className="form__row3">
+          )}
+          {doors && pick && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!sameRefs(d, pick)}
+                onChange={(e) => set(e.target.checked ? cabinetSpan(project, pick) : pick)}
+              />
+              {t.wholeCabinet}
+            </label>
+          )}
+          {!doors && (
+            <label {...link('frontHeight')}>
+              <span>{t.frontHeights}</span>
+              <input
+                value={heightsText}
+                placeholder={t.evenly}
+                onChange={(e) => {
+                  setHeightsText(e.target.value)
+                  const h = parseHeights(e.target.value)
+                  if (h) set({ frontHeights: h })
+                }}
+              />
+            </label>
+          )}
+          {!doors && (
+            <>
+              <h3>{t.runners}</h3>
               <label className="field">
-                <span>{t.type}</span>
+                <span>{t.runnerSystem}</span>
                 <select
-                  value={d.runner}
+                  value={matchPreset(d)?.id ?? ''}
                   onChange={(e) => {
-                    const runner = e.target.value as Drawer['runner']
-                    set({
-                      runner,
-                      ...RUNNER_DEFAULTS[runner],
-                      runnerLength: null,
-                      sideInset: runner === 'under' ? DEFAULT_SIDE_INSET : undefined,
-                    })
+                    const preset = RUNNER_PRESETS.find((p) => p.id === e.target.value)
+                    if (preset) setD(applyPreset(d, preset))
                   }}
                 >
-                  <option value="ball">{t.ball}</option>
-                  <option value="under">{t.under}</option>
-                </select>
-              </label>
-              {d.runner === 'under' ? (
-                <label className="field">
-                  <span title={t.sideInsetTitle}>{t.sideInset}</span>
-                  <NumInput
-                    value={d.sideInset ?? d.sideClearance + boxThickness}
-                    min={0}
-                    onCommit={(sideInset) => set({ sideInset })}
-                  />
-                </label>
-              ) : (
-                <label className="field">
-                  <span>{t.clearance}</span>
-                  <NumInput value={d.sideClearance} min={0} onCommit={(sideClearance) => set({ sideClearance })} />
-                </label>
-              )}
-              <label className="field">
-                <span>{t.runnerLength}</span>
-                <select
-                  value={d.runnerLength ?? ''}
-                  onChange={(e) => set({ runnerLength: e.target.value ? Number(e.target.value) : null })}
-                >
-                  <option value="">
-                    {t.longest}
-                    {build ? ` (${build.length})` : ''}
+                  <option value="" disabled>
+                    {t.custom}
                   </option>
-                  {available.map((l) => (
-                    <option key={l} value={l}>
-                      {l} mm
+                  {RUNNER_PRESETS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {runnerPresets[p.id].label}
                     </option>
                   ))}
                 </select>
               </label>
-            </div>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={d.fullExtension !== false}
-                onChange={(e) => set({ fullExtension: e.target.checked })}
-              />
-              {t.fullExtension}
-            </label>
-          </>
-        )}
-
-        <h3>{doors ? t.doors : t.fronts}</h3>
-        <div className="form__row3">
-          <label className="field">
-            <span>{t.mounting}</span>
-            <select value={d.front} onChange={(e) => set({ front: e.target.value as Drawer['front'] })}>
-              <option value="overlay">{doors ? t.doorOverlay : t.frontOverlay}</option>
-              <option value="inset">{t.inset}</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>{t.gap}</span>
-            <NumInput value={d.gap} min={0} onCommit={(gap) => set({ gap })} />
-          </label>
-          <label className="field">
-            <span>{doors ? t.doorBand : t.frontBand}</span>
-            <BandSelect value={d.frontBandId} onChange={(frontBandId) => set({ frontBandId })} bands={project.bands} />
-          </label>
-        </div>
-        <label className="field">
-          <span>{doors ? t.doorMaterial : t.frontMaterial}</span>
-          <MaterialSelect
-            value={d.frontMaterialId}
-            onChange={(frontMaterialId) => set({ frontMaterialId })}
-            materials={project.materials}
-          />
-        </label>
-
-        {doors && d.front === 'inset' && (
-          <p className="hint">{t.insetDoorsHint}</p>
-        )}
-        {!doors && (
-          <>
-            <h3>{t.box}</h3>
-            <div className="form__row3">
-              <label className="field">
-                <span>{t.boxMaterial}</span>
-                <MaterialSelect
-                  value={d.boxMaterialId}
-                  onChange={(boxMaterialId) => set({ boxMaterialId })}
-                  materials={project.materials}
-                />
-              </label>
-              <label className="field">
-                <span>{t.lowerBy}</span>
-                <NumInput value={d.heightReduction} min={0} onCommit={(heightReduction) => set({ heightReduction })} />
-              </label>
-              <label className="field">
-                <span>{t.boxBand}</span>
-                <BandSelect value={d.boxBandId} onChange={(boxBandId) => set({ boxBandId })} bands={project.bands} />
-              </label>
-            </div>
-            <div className="form__row3">
-              <label className="field">
-                <span>{t.bottom}</span>
-                <select
-                  value={d.bottom}
-                  // each kind of bottom starts from its own usual height
-                  onChange={(e) => set({ bottom: e.target.value as Drawer['bottom'], bottomRaise: undefined })}
-                >
-                  <option value="under">{t.bottomUnder}</option>
-                  <option value="groove">{t.bottomGroove}</option>
-                  <option value="inside">{t.bottomInside}</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>{t.bottomMaterial}</span>
-                <MaterialSelect
-                  value={d.bottomMaterialId}
-                  onChange={(bottomMaterialId) => set({ bottomMaterialId })}
-                  materials={project.materials}
-                />
-              </label>
-              {d.bottom === 'groove' && (
-                <label className="field">
-                  <span>{t.grooveDepth}</span>
-                  <NumInput value={d.grooveInset} min={0} onCommit={(grooveInset) => set({ grooveInset })} />
-                </label>
+              {matchPreset(d) && (
+                <p className="hint">
+                  {runnerPresets[matchPreset(d)!.id].note} {t.checkCatalogue}
+                </p>
               )}
-            </div>
-            <div className="form__row3">
-              <label className="field">
-                <span title={t.gapBelowTitle}>{t.gapBelow}</span>
-                <span className="num-input">
-                  <input
-                    value={gapText}
-                    placeholder={t.centred}
-                    inputMode="decimal"
-                    onChange={(e) => {
-                      setGapText(e.target.value)
-                      const t = e.target.value.trim()
-                      const v = Number(t.replace(',', '.'))
-                      if (!t) set({ boxGap: undefined })
-                      else if (Number.isFinite(v) && v >= 0) set({ boxGap: v })
-                    }}
-                  />
-                  <span className="num-input__suffix">mm</span>
-                </span>
-              </label>
-              {d.bottom !== 'under' && (
+              <div className="form__row3">
                 <label className="field">
-                  <span title={t.bottomRaiseTitle}>{t.bottomRaise}</span>
-                  <NumInput value={bottomRaiseOf(d)} min={0} onCommit={(bottomRaise) => set({ bottomRaise })} />
-                </label>
-              )}
-              {d.bottom !== 'under' && bottomRaiseOf(d) > 0 && (
-                <label className="field">
-                  <span title={t.overhangTitle}>{t.overhang}</span>
+                  <span>{t.type}</span>
                   <select
-                    value={d.overhang ?? 'sidesFront'}
-                    onChange={(e) => set({ overhang: e.target.value as Drawer['overhang'] })}
+                    value={d.runner}
+                    onChange={(e) => {
+                      const runner = e.target.value as Drawer['runner']
+                      set({
+                        runner,
+                        ...RUNNER_DEFAULTS[runner],
+                        runnerLength: null,
+                        sideInset: runner === 'under' ? DEFAULT_SIDE_INSET : undefined,
+                      })
+                    }}
                   >
-                    <option value="sidesFront">{t.sidesFront}</option>
-                    <option value="sides">{t.sidesOnly}</option>
+                    <option value="ball">{t.ball}</option>
+                    <option value="under">{t.under}</option>
                   </select>
                 </label>
-              )}
-            </div>
-          </>
-        )}
+                {d.runner === 'under' ? (
+                  <label className="field">
+                    <span title={t.sideInsetTitle}>{t.sideInset}</span>
+                    <NumInput
+                      value={d.sideInset ?? d.sideClearance + boxThickness}
+                      min={0}
+                      onCommit={(sideInset) => set({ sideInset })}
+                    />
+                  </label>
+                ) : (
+                  <label className="field">
+                    <span>{t.clearance}</span>
+                    <NumInput value={d.sideClearance} min={0} onCommit={(sideClearance) => set({ sideClearance })} />
+                  </label>
+                )}
+                <label {...link('runnerLength')}>
+                  <span>{t.runnerLength}</span>
+                  <select
+                    value={d.runnerLength ?? ''}
+                    onChange={(e) => set({ runnerLength: e.target.value ? Number(e.target.value) : null })}
+                  >
+                    <option value="">
+                      {t.longest}
+                      {build ? ` (${build.length})` : ''}
+                    </option>
+                    {available.map((l) => (
+                      <option key={l} value={l}>
+                        {l} mm
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={d.fullExtension !== false}
+                  onChange={(e) => set({ fullExtension: e.target.checked })}
+                />
+                {t.fullExtension}
+              </label>
+            </>
+          )}
 
-        <h3>{t.parts}</h3>
-        {!build ? (
-          <p className="warning">{t.noCompartment}</p>
-        ) : (
-          <table className="table table--compact drawer-parts">
-            <thead>
-              <tr>
-                <th>{t.part}</th>
-                <th>{common.material}</th>
-                <th className="num">{common.pcs}</th>
-                <th className="num">{t.finished}</th>
-                <th className="num">{t.cut}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {groups.map((g, i) => (
-                <tr key={i}>
-                  <td>{[...new Set(g.names.map((n) => n.slice(n.lastIndexOf(' – ') + 3)))].join(', ')}</td>
-                  <td>{g.material.name}</td>
-                  <td className="num">{g.count}</td>
-                  <td className="num">
-                    {fmt(g.length)} × {fmt(g.width)}
-                  </td>
-                  <td className="num strong">
-                    {fmt(g.cutLength)} × {fmt(g.cutWidth)}
-                  </td>
+          <h3>{doors ? t.doors : t.fronts}</h3>
+          <div className="form__row3">
+            <label {...link('front')}>
+              <span>{t.mounting}</span>
+              <select value={d.front} onChange={(e) => set({ front: e.target.value as Drawer['front'] })}>
+                <option value="overlay">{doors ? t.doorOverlay : t.frontOverlay}</option>
+                <option value="inset">{t.inset}</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>{t.gap}</span>
+              <NumInput value={d.gap} min={0} onCommit={(gap) => set({ gap })} />
+            </label>
+            <label {...link('front')}>
+              <span>{doors ? t.doorBand : t.frontBand}</span>
+              <BandSelect value={d.frontBandId} onChange={(frontBandId) => set({ frontBandId })} bands={project.bands} />
+            </label>
+          </div>
+          <label {...link('front')}>
+            <span>{doors ? t.doorMaterial : t.frontMaterial}</span>
+            <MaterialSelect
+              value={d.frontMaterialId}
+              onChange={(frontMaterialId) => set({ frontMaterialId })}
+              materials={project.materials}
+            />
+          </label>
+
+          {doors && d.front === 'inset' && (
+            <p className="hint">{t.insetDoorsHint}</p>
+          )}
+          {!doors && (
+            <>
+              <h3>{t.box}</h3>
+              <div className="form__row3">
+                <label {...link('box')}>
+                  <span>{t.boxMaterial}</span>
+                  <MaterialSelect
+                    value={d.boxMaterialId}
+                    onChange={(boxMaterialId) => set({ boxMaterialId })}
+                    materials={project.materials}
+                  />
+                </label>
+                <label {...link('boxHeight')}>
+                  <span>{t.lowerBy}</span>
+                  <NumInput value={d.heightReduction} min={0} onCommit={(heightReduction) => set({ heightReduction })} />
+                </label>
+                <label {...link('box')}>
+                  <span>{t.boxBand}</span>
+                  <BandSelect value={d.boxBandId} onChange={(boxBandId) => set({ boxBandId })} bands={project.bands} />
+                </label>
+              </div>
+              <div className="form__row3">
+                <label {...link('bottom')}>
+                  <span>{t.bottom}</span>
+                  <select
+                    value={d.bottom}
+                    // each kind of bottom starts from its own usual height
+                    onChange={(e) => set({ bottom: e.target.value as Drawer['bottom'], bottomRaise: undefined })}
+                  >
+                    <option value="under">{t.bottomUnder}</option>
+                    <option value="groove">{t.bottomGroove}</option>
+                    <option value="inside">{t.bottomInside}</option>
+                  </select>
+                </label>
+                <label {...link('bottom')}>
+                  <span>{t.bottomMaterial}</span>
+                  <MaterialSelect
+                    value={d.bottomMaterialId}
+                    onChange={(bottomMaterialId) => set({ bottomMaterialId })}
+                    materials={project.materials}
+                  />
+                </label>
+                {d.bottom === 'groove' && (
+                  <label {...link('bottom')}>
+                    <span>{t.grooveDepth}</span>
+                    <NumInput value={d.grooveInset} min={0} onCommit={(grooveInset) => set({ grooveInset })} />
+                  </label>
+                )}
+              </div>
+              <div className="form__row3">
+                <label {...link('boxGap')}>
+                  <span title={t.gapBelowTitle}>{t.gapBelow}</span>
+                  <span className="num-input">
+                    <input
+                      value={gapText}
+                      placeholder={t.centred}
+                      inputMode="decimal"
+                      onChange={(e) => {
+                        setGapText(e.target.value)
+                        const t = e.target.value.trim()
+                        const v = Number(t.replace(',', '.'))
+                        if (!t) set({ boxGap: undefined })
+                        else if (Number.isFinite(v) && v >= 0) set({ boxGap: v })
+                      }}
+                    />
+                    <span className="num-input__suffix">mm</span>
+                  </span>
+                </label>
+                {d.bottom !== 'under' && (
+                  <label {...link('bottomRaise')}>
+                    <span title={t.bottomRaiseTitle}>{t.bottomRaise}</span>
+                    <NumInput value={bottomRaiseOf(d)} min={0} onCommit={(bottomRaise) => set({ bottomRaise })} />
+                  </label>
+                )}
+                {d.bottom !== 'under' && bottomRaiseOf(d) > 0 && (
+                  <label {...link('wallF')}>
+                    <span title={t.overhangTitle}>{t.overhang}</span>
+                    <select
+                      value={d.overhang ?? 'sidesFront'}
+                      onChange={(e) => set({ overhang: e.target.value as Drawer['overhang'] })}
+                    >
+                      <option value="sidesFront">{t.sidesFront}</option>
+                      <option value="sides">{t.sidesOnly}</option>
+                    </select>
+                  </label>
+                )}
+              </div>
+            </>
+          )}
+
+          <h3>{t.parts}</h3>
+          {!build ? (
+            <p className="warning">{t.noCompartment}</p>
+          ) : (
+            <table className="table table--compact drawer-parts">
+              <thead>
+                <tr>
+                  <th>{t.part}</th>
+                  <th>{common.material}</th>
+                  <th className="num">{common.pcs}</th>
+                  <th className="num">{t.finished}</th>
+                  <th className="num">{t.cut}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {build?.warnings.map((w) => (
-          <p key={w} className="warning">
-            {w}
-          </p>
-        ))}
+              </thead>
+              <tbody>
+                {groups.map((g, i) => (
+                  <tr key={i}>
+                    <td>{[...new Set(g.names.map((n) => n.slice(n.lastIndexOf(' – ') + 3)))].join(', ')}</td>
+                    <td>{g.material.name}</td>
+                    <td className="num">{g.count}</td>
+                    <td className="num">
+                      {fmt(g.length)} × {fmt(g.width)}
+                    </td>
+                    <td className="num strong">
+                      {fmt(g.cutLength)} × {fmt(g.cutWidth)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {build?.warnings.map((w) => (
+            <p key={w} className="warning">
+              {w}
+            </p>
+          ))}
+        </div>
+        {!doors && section && <DrawerPreview section={section} focus={focus} onFocus={setHovered} />}
       </div>
       <div className="modal__actions">
         {exists && (
@@ -1031,6 +1054,150 @@ function RoomDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** Save the selected cabinet for reuse, insert saved ones, carry them in files. */
+function LibraryDialog({ onClose }: { onClose: () => void }) {
+  const project = useProjectStore((s) => s.project)
+  const selection = useUiStore((s) => s.selection)
+  const items = useLibrary((s) => s.items)
+  const { common, library: t } = useT()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const selected = selection.find((id) => project.panels.some((p) => p.id === id))
+  const current = useMemo(() => (selected ? extractCabinet(project, selected) : null), [project, selected])
+  const [name, setName] = useState(typeof current === 'object' && current ? current.name : '')
+  const notify = useUiStore.getState().notify
+  const size = (s: { x: number; y: number; z: number }) => `${fmt(s.x)} × ${fmt(s.y)} × ${fmt(s.z)}`
+  // under the name typed in, the parts renamed to it
+  const cabinet = () => (selected ? extractCabinet(project, selected, name.trim() || undefined) : null)
+
+  return (
+    <Modal title={t.title} onClose={onClose} wide>
+      <h3>{t.saveSelected}</h3>
+      {current && typeof current === 'object' ? (
+        <div className="row library__save">
+          <CabinetPreview cabinet={current} size={80} />
+          <label className="field library__name">
+            <span>{common.name}</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <span className="hint">{size(current.size)}</span>
+          <button
+            className="primary"
+            onClick={() => {
+              const c = cabinet()
+              if (!c || typeof c === 'string') return
+              useLibrary.getState().add(c)
+              notify(t.saved(c.name), 'info')
+            }}
+          >
+            {t.save}
+          </button>
+          <button
+            onClick={() => {
+              const c = cabinet()
+              if (c && typeof c === 'object') saveCabinetFile(c)
+            }}
+          >
+            {t.download}
+          </button>
+        </div>
+      ) : (
+        <p className="hint">{t.selectCabinet}</p>
+      )}
+
+      <h3>{t.items}</h3>
+      {items.length === 0 ? (
+        <p className="hint">{t.empty}</p>
+      ) : (
+        <table className="table table--compact">
+          <thead>
+            <tr>
+              <th />
+              <th>{common.name}</th>
+              <th className="num">
+                {common.width} × {common.height} × {common.depth}
+              </th>
+              <th>{t.savedAt}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item.id}>
+                <td className="library__preview">
+                  <CabinetPreview cabinet={item.cabinet} size={80} />
+                </td>
+                <td>
+                  <strong>{item.cabinet.name}</strong>{' '}
+                  <span className="muted">{t.parts(item.cabinet.panels.length)}</span>
+                </td>
+                <td className="num">{size(item.cabinet.size)}</td>
+                <td>{new Date(item.savedAt).toLocaleDateString(locale())}</td>
+                <td>
+                  <div className="library__actions">
+                    <button
+                      className="small primary"
+                      onClick={() => {
+                        const r = useProjectStore.getState().insertCabinet(item.cabinet)
+                        if (!handleResult(r) || typeof r === 'string') return
+                        // placed next to the others; now pick a point on it and where it goes
+                        useUiStore.getState().setDuplicating({ ids: r.ids, base: null, move: true })
+                        useUiStore.getState().fit()
+                        onClose()
+                      }}
+                    >
+                      {t.insert}
+                    </button>
+                    <button className="small" onClick={() => saveCabinetFile(item.cabinet)}>
+                      {t.download}
+                    </button>
+                    <button
+                      className="small icon"
+                      title={common.delete}
+                      onClick={() => confirm(t.confirmRemove(item.cabinet.name)) && useLibrary.getState().remove(item.id)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="row">
+        <button className="small" onClick={() => fileRef.current?.click()}>
+          {t.upload}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={async (e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (!file) return
+            try {
+              const c = await readCabinetFile(file)
+              useLibrary.getState().add(c)
+              notify(t.uploaded(c.name), 'info')
+            } catch {
+              // not JSON, or not a cabinet
+              notify(t.notACabinet)
+            }
+          }}
+        />
+      </div>
+      <p className="hint">{t.hint}</p>
+      <div className="modal__actions">
+        <button className="primary" onClick={onClose}>
+          {common.done}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
 export function Dialogs() {
   const dialog = useUiStore((s) => s.dialog)
   const draft = useUiStore((s) => s.drawerDraft)
@@ -1039,6 +1206,7 @@ export function Dialogs() {
   if (dialog === 'insert') return <InsertDialog onClose={close} />
   if (dialog === 'materials') return <MaterialsDialog onClose={close} />
   if (dialog === 'room') return <RoomDialog onClose={close} />
+  if (dialog === 'library') return <LibraryDialog onClose={close} />
   if (dialog === 'drawer' && draft)
     return <DrawerDialog key={draft.id} draft={draft} onClose={() => useUiStore.getState().editDrawer(null)} />
   return null

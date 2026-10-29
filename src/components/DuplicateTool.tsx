@@ -5,11 +5,13 @@ import type { Project, Vec3 } from '../model/types'
 import { AXES, EPS, bbox, fmt, pcenter } from '../model/geometry'
 import { AXIS_COLOR, snapPlanes } from '../model/measure'
 import { duplicatePanels } from '../model/duplicate'
+import { movedProject } from '../model/snapping'
+import { groupParts } from '../model/groups'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { handleResult } from '../store/actions'
 import { Dot } from './TapeMeasure'
-import { panelCorners, pickPoint, tuple, usePointerTool } from './pointPick'
+import { groupCorners, panelCorners, pickPoint, tuple, usePointerTool } from './pointPick'
 
 /** Move from the base point to `target`, only along the locked axis if there is one. */
 function offsetTo(base: Vec3, target: Vec3, lock: 'x' | 'y' | 'z' | null): Vec3 {
@@ -19,7 +21,8 @@ function offsetTo(base: Vec3, target: Vec3, lock: 'x' | 'y' | 'z' | null): Vec3 
 
 /**
  * Duplicating with a base point: click a point on the selected panels, then the point it should
- * go to; the copy is moved by the difference. Points snap like the tape measure's.
+ * go to; the copy is moved by the difference. Points snap like the tape measure's. In `move`
+ * mode the panels themselves go there (placing a cabinet inserted from the library).
  */
 export function DuplicateTool({ project }: { project: Project }) {
   const duplicating = useUiStore((s) => s.duplicating)
@@ -30,11 +33,17 @@ export function DuplicateTool({ project }: { project: Project }) {
   if (!duplicating && hover) setHover(null)
 
   const base = duplicating?.base ?? null
-  // The base point snaps to the panels being copied, the target to everything.
+  // The base point snaps to the panels being copied – with the fronts and doors of their
+  // drawers, the corners one sees – the target to everything. The outer corners of whole
+  // cabinets come first: putting a cabinet corner to corner is the usual aim.
   const snap = useMemo(() => {
     const ids = duplicating?.ids ?? []
-    const panels = base ? project.panels : project.panels.filter((p) => ids.includes(p.id))
-    return { planes: snapPlanes(panels, base ? project.room : undefined), corners: panelCorners(panels) }
+    const drawers = new Set(project.drawers.filter((d) => ids.includes(d.left)).map((d) => d.id))
+    const panels = base ? project.panels : project.panels.filter((p) => ids.includes(p.id) || (p.drawerId && drawers.has(p.drawerId)))
+    const groups = base
+      ? groupParts(project).cabinets.map((c) => [...c.panels, ...c.drawers.flatMap((d) => d.panels)])
+      : [panels]
+    return { planes: snapPlanes(panels, base ? project.room : undefined), corners: [groupCorners(groups), panelCorners(panels)] }
   }, [project, duplicating?.ids, base])
   const pick = (e: PointerEvent) => pickPoint(e, get(), snap.planes, project.room, base, snap.corners, true)?.point ?? null
 
@@ -51,7 +60,10 @@ export function DuplicateTool({ project }: { project: Project }) {
       const offset = offsetTo(base, point, ui.measureLock)
       if (AXES.every((a) => Math.abs(offset[a]) < EPS)) return
       ui.setDuplicating(null)
-      handleResult(useProjectStore.getState().duplicatePanels(duplicating.ids, offset))
+      if (duplicating.move) {
+        useProjectStore.getState().movePanels(duplicating.ids, offset)
+        ui.setSelection(duplicating.ids)
+      } else handleResult(useProjectStore.getState().duplicatePanels(duplicating.ids, offset))
     },
     // back to picking the base point
     rightClick: () => duplicating && useUiStore.getState().setDuplicating({ ...duplicating, base: null }),
@@ -62,6 +74,12 @@ export function DuplicateTool({ project }: { project: Project }) {
   const offsetKey = offset && AXES.map((a) => Math.round(offset[a] * 10)).join()
   const preview = useMemo(() => {
     if (!duplicating || !offset) return []
+    if (duplicating.move) {
+      // the panels that end up somewhere else: the moved ones with their drawer parts
+      const before = new Map(project.panels.map((p) => [p.id, p.pos]))
+      const moved = movedProject(project, duplicating.ids, offset).panels
+      return moved.filter((p) => AXES.some((a) => Math.abs(p.pos[a] - (before.get(p.id)?.[a] ?? Infinity)) > EPS))
+    }
     const before = new Set(project.panels.map((p) => p.id))
     return duplicatePanels(project, duplicating.ids, offset).project.panels.filter((p) => !before.has(p.id))
     // offset changes identity on every move; its rounded key is what matters

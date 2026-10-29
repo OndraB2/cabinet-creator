@@ -10,10 +10,12 @@ import { centerInRoom, snapDelta, movedProject } from './snapping'
 import { clearGaps } from './measure'
 import { evalExpr } from './expr'
 import { copyInside, pasteInside, planAt, type ClipItem, type InsideKind } from './place'
-import { allUnits, cabinetSpan, defaultDrawer, extensionShare, findCompartment, hingeOf, unitOf } from './drawers'
+import { allUnits, buildDrawer, cabinetSpan, defaultDrawer, extensionShare, findCompartment, hingeOf, unitOf } from './drawers'
 import { partName, renameCabinet } from './names'
 import { drawerPartName, groupParts, shortName } from './groups'
 import { duplicatePanels } from './duplicate'
+import { drawerSection, readableScale } from './drawerSection'
+import { extractCabinet, insertCabinet, isCabinetTemplate } from './cabinetFile'
 import { rotatePanel, vec } from './geometry'
 import { setLang } from '../i18n'
 
@@ -1058,5 +1060,112 @@ describe('English', () => {
     )
     expect(csv).toContain('"Bottom, Top",Chipboard white 18 mm,564.5,')
     expect(demosCsv(list)).toContain(';Bottom, Top;564,5;')
+  })
+})
+
+describe('drawer side section', () => {
+  const setup = (prefs: Partial<Drawer> = {}) => {
+    const p0 = carcass({ back: 'overlay', shelves: 0 })
+    const d = defaultDrawer(p0, findCompartment(p0, vec(300, 300, 300))!, { name: 'Šuplík', count: 3, ...prefs })
+    const build = buildDrawer(p0, d)!
+    return { build, section: drawerSection(p0, d, build)! }
+  }
+  const dim = (s: ReturnType<typeof setup>['section'], key: string) => {
+    const x = s.dims.find((m) => m.key === key)
+    return x && Math.round((x.to - x.from) * 10) / 10
+  }
+
+  it('dimensions of the lowest drawer as the fields set them (Hettich IW 23)', () => {
+    const { build, section } = setup()
+    expect(dim(section, 'boxGap')).toBe(27.5)
+    expect(dim(section, 'bottomRaise')).toBe(13)
+    expect(dim(section, 'runnerLength')).toBe(build.length)
+    // the section is the bottom drawer: its gap is measured from the carcass bottom
+    expect(section.dims.find((m) => m.key === 'boxGap')!.from).toBe(18)
+    const front = section.parts.find((p) => p.role === 'front')!
+    expect(dim(section, 'frontHeight')).toBe(Math.round((front.y1 - front.y0) * 10) / 10)
+  })
+
+  it('shows which walls reach below the bottom', () => {
+    const wall = (overhang: Drawer['overhang']) => {
+      const { section } = setup({ overhang })
+      const bottom = section.parts.find((p) => p.role === 'bottom')!
+      return section.parts.find((p) => p.role === 'wallF')!.y0 - bottom.y1
+    }
+    expect(wall('sides')).toBe(0) // stands on the bottom
+    expect(wall('sidesFront')).toBeLessThan(0) // runs down past it
+  })
+
+  it('a bottom nailed underneath has no projection below it', () => {
+    const { section } = setup({ bottom: 'under', boxGap: undefined })
+    expect(dim(section, 'bottomRaise')).toBeUndefined()
+  })
+
+  it('readable scale: in order, fills the size, every step at least the minimum', () => {
+    const values = [0, 13, 27.5, 450, 500]
+    const s = readableScale(values, 300, 16)
+    const px = values.map(s)
+    expect(px[0]).toBe(0)
+    expect(px.at(-1)).toBeCloseTo(300)
+    for (let i = 1; i < px.length; i++) expect(px[i] - px[i - 1]).toBeGreaterThanOrEqual(16)
+    // a slit of a few mm stays narrow, but visible
+    const slit = readableScale([0, 1.5, 100], 100, 16)
+    expect(slit(1.5)).toBeGreaterThanOrEqual(4)
+    expect(slit(1.5)).toBeLessThan(16)
+    expect(s(250)).toBeGreaterThan(s(27.5))
+    expect(s(250)).toBeLessThan(s(450))
+  })
+})
+
+describe('cabinet library', () => {
+  const komoda = () => {
+    const p0 = carcass({ name: 'Komoda', back: 'overlay', shelves: 0, frontBandId: 'b_abs2' })
+    const d = defaultDrawer(p0, findCompartment(p0, vec(300, 300, 300))!, { name: 'Komoda – šuplík', count: 2 })
+    return solve({ ...p0, drawers: [d] }).project
+  }
+
+  it('saves a cabinet with its drawers, materials and bands, moved to 0', () => {
+    const p = komoda()
+    const t = extractCabinet(p, p.panels[0].id)
+    if (typeof t === 'string') throw new Error(t)
+    expect(isCabinetTemplate(JSON.parse(JSON.stringify(t)))).toBe(true)
+    expect(t.name).toBe('Komoda')
+    expect(t.size).toEqual({ x: 600, y: 720, z: 560 })
+    // drawer parts are rebuilt on insert, not stored
+    expect(t.panels.some((x) => x.drawerId)).toBe(false)
+    expect(t.drawers).toHaveLength(1)
+    expect(t.materials.map((m) => m.id).sort()).toEqual(['m_dtd_white', 'm_hdf'])
+    expect(t.bands.map((b) => b.id)).toEqual(['b_abs2'])
+    expect(Math.min(...t.panels.map((x) => x.pos.x))).toBe(0)
+  })
+
+  it('inserts it next to the others under a free name, materials reused', () => {
+    const p = komoda()
+    const t = extractCabinet(p, p.panels[0].id)
+    if (typeof t === 'string') throw new Error(t)
+    const { project, newIds } = insertCabinet(p, t)
+    const g = groupParts(project).cabinets
+    expect(g.map((c) => c.label)).toEqual(['Komoda', 'Komoda 2'])
+    expect(project.materials).toHaveLength(p.materials.length)
+    // its drawers came along and were built
+    expect(project.drawers).toHaveLength(2)
+    expect(project.panels.length).toBe(2 * p.panels.length)
+    // to the right of the first one
+    const placed = project.panels.filter((x) => newIds.includes(x.id))
+    expect(Math.min(...placed.map((x) => x.pos.x))).toBe(600 + 200)
+  })
+
+  it('under another name, and into a project with other materials', () => {
+    const p = komoda()
+    const t = extractCabinet(p, p.panels[0].id, 'Botník')
+    if (typeof t === 'string') throw new Error(t)
+    expect(t.name).toBe('Botník')
+    const other = { ...emptyProject(), materials: [{ id: 'm_dtd_white', name: 'Jiná', thickness: 25, grain: false, color: '#fff' }] }
+    const { project } = insertCabinet(other, t)
+    // same id, different board: the cabinet keeps its own material under a new id
+    expect(project.materials).toHaveLength(3)
+    const white = project.materials.find((m) => m.name === 'DTD bílá 18 mm')!
+    expect(white.id).not.toBe('m_dtd_white')
+    expect(project.panels.find((x) => x.name === 'Botník – bok levý')!.materialId).toBe(white.id)
   })
 })

@@ -157,6 +157,10 @@ export const en: Messages = {
     axisTitle: 'Move along one axis only (keys X / Y / Z, again = free)',
     free: 'Free',
     selectFirst: 'First select the parts you want to duplicate.',
+    placeLabel: 'Place:',
+    placeBase: 'click a point on the inserted cabinet (e.g. a corner)',
+    placeTarget: 'click where that point should go',
+    keepHere: 'Leave it here (Esc)',
   },
 
   place: {
@@ -207,6 +211,8 @@ export const en: Messages = {
     doors: '+ Doors',
     doorsTitle: 'Point at a cabinet and click – doors cover it',
     measure: 'Tape',
+    library: 'Library…',
+    libraryTitle: 'Saved cabinets: save the selected one, insert into the project, download or upload a file',
     measureTitle: 'Measures a distance along X, Y or Z; points snap to board faces (M)',
     copy: 'Copy',
     copyTitle: 'Copies the selected shelves/dividers to paste into another cabinet (Ctrl+C)',
@@ -490,6 +496,32 @@ export const en: Messages = {
     noCompartment: 'The compartment no longer exists.',
     createDoors: 'Create doors',
     createDrawers: 'Create drawers',
+    section: {
+      title: 'Bottom drawer',
+      frontHeight: 'Front height',
+      boxHeight: 'Drawer box height',
+      free: 'Free space behind the drawer',
+      hint: 'Drag to turn the drawer, scroll to zoom. Point at a field, a dimension or a part – both light up.',
+    },
+  },
+
+  library: {
+    title: 'Cabinet library',
+    saveSelected: 'Save the selected cabinet',
+    selectCabinet: 'First select a cabinet – clicking any of its parts will do.',
+    save: 'Save to library',
+    download: 'Download file',
+    saved: (name: string) => `“${name}” is saved in the library.`,
+    items: 'Saved cabinets',
+    empty: 'The library is empty so far.',
+    savedAt: 'Saved',
+    insert: 'Insert',
+    confirmRemove: (name: string) => `Delete “${name}” from the library?`,
+    upload: 'Upload from file…',
+    uploaded: (name: string) => `“${name}” is uploaded to the library.`,
+    notACabinet: 'The file is not a saved cabinet. Open a whole project with Open.',
+    parts: (n: number) => `${n} boards`,
+    hint: 'The cabinet is saved with its drawers, doors, materials and edging. The library lives in this browser – to back it up or pass it on, download the cabinet as a file. An inserted cabinet is placed next to the others; then click a point on it and the spot it goes to (Esc leaves it where it is).',
   },
 
   room: {

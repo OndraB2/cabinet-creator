@@ -30,6 +30,12 @@ pnpm build      # statická verze do dist/
 - **+ Police / + Příčka**: nastav počet, najeď do přihrádky skříňky a klikni. Zelený náhled ukáže rozměr; díl vyplní přihrádku
   (police mezi boky/příčkami, příčka mezi dnem/policemi), vloží se doprostřed volného místa a zůstane spojený.
   Materiál a přední hrana se převezmou z korpusu. Esc ukončí vkládání.
+- **Knihovna…**: vybranou skříňku (stačí kliknout na kterýkoli její díl) uložíš i se šuplíky, dvířky, materiály
+  a hranami do knihovny v prohlížeči nebo stáhneš jako soubor `.unit.json`; ze souboru ji zase nahraješ. Uložené
+  skříňky mají náhled, **Vložit** je postaví vedle ostatních (s volným názvem, např. „Komoda 2“, materiály
+  se spárují s těmi v projektu) a hned ji můžeš umístit: klikni na bod na ní (např. roh) a na místo v nákresu, kam
+  ho dát. Vnější rohy celých skříněk se chytají přednostně, takže přiložit skříňku roh na roh vyjde přesně;
+  Esc ji nechá, kde je.
 - **Kopírovat / Vložit** (Ctrl+C / Ctrl+V): vybrané police a příčky vložíš do jiné skříně – klikni do ní. Police
   zachovají výšku ode dna, příčky vzdálenost od levého boku; šířka, napojení a číslování se přizpůsobí cílové skříni.
   **Duplikovat** (Ctrl+D): klikni na výchozí bod na vybraných dílech a pak, kam ho přesunout – kopie se posune

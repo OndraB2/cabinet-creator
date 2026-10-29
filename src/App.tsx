@@ -121,7 +121,15 @@ function DuplicateBar() {
   return (
     <div className="place-bar">
       <span title={t.hint}>
-        <strong>{t.label}</strong> {duplicating.base ? t.pickTarget : t.pickBase}
+        {duplicating.move ? (
+          <>
+            <strong>{t.placeLabel}</strong> {duplicating.base ? t.placeTarget : t.placeBase}
+          </>
+        ) : (
+          <>
+            <strong>{t.label}</strong> {duplicating.base ? t.pickTarget : t.pickBase}
+          </>
+        )}
       </span>
       <span className="segmented" title={t.axisTitle}>
         <button aria-pressed={lock === null} onClick={() => ui.setMeasureLock(null)}>
@@ -133,7 +141,7 @@ function DuplicateBar() {
           </button>
         ))}
       </span>
-      <button onClick={() => ui.setDuplicating(null)}>{common.cancelEsc}</button>
+      <button onClick={() => ui.setDuplicating(null)}>{duplicating.move ? t.keepHere : common.cancelEsc}</button>
     </div>
   )
 }

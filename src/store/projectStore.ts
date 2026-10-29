@@ -17,6 +17,7 @@ import { centerInRoom, movedProject } from '../model/snapping'
 import { capitalize, renameCabinet } from '../model/names'
 import { tr } from '../i18n'
 import { duplicatePanels } from '../model/duplicate'
+import { insertCabinet, type CabinetTemplate } from '../model/cabinetFile'
 import { pasteInside, type ClipItem } from '../model/place'
 import { AXES, clonePanel, rotatePanel, vec } from '../model/geometry'
 
@@ -39,6 +40,7 @@ interface ProjectState {
   rotatePanel(id: string, about: Axis): void
   movePanels(ids: string[], delta: Vec3): void
   duplicatePanels(ids: string[], offset?: Vec3): Result
+  insertCabinet(cabinet: CabinetTemplate): Result
   deletePanels(ids: string[]): void
   join(first: string, second: string): Result
   swap(a: string, b: string): Result
@@ -186,6 +188,12 @@ export const useProjectStore = create<ProjectState>()(
           if (AXES.every((a) => delta[a] === 0)) return
           const movable = get().project.panels.filter((x) => ids.includes(x.id) && !x.drawerId).map((x) => x.id)
           set({ project: movedProject(get().project, movable, delta) })
+        },
+
+        insertCabinet(cabinet) {
+          const r = insertCabinet(get().project, cabinet)
+          set({ project: r.project })
+          return ok(r.newIds)
         },
 
         duplicatePanels(ids, offset) {

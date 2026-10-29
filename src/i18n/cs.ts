@@ -160,6 +160,10 @@ export const cs = {
     axisTitle: 'Posun jen podél jedné osy (klávesy X / Y / Z, znovu = volně)',
     free: 'Volně',
     selectFirst: 'Nejdřív vyber díly, které chceš duplikovat.',
+    placeLabel: 'Umístit:',
+    placeBase: 'klikni na bod na vložené skříňce (např. roh)',
+    placeTarget: 'klikni, kam ten bod umístit',
+    keepHere: 'Nechat tady (Esc)',
   },
 
   place: {
@@ -210,6 +214,8 @@ export const cs = {
     doors: '+ Dvířka',
     doorsTitle: 'Najeď na skříň a klikni – dvířka ji zakryjí',
     measure: 'Metr',
+    library: 'Knihovna…',
+    libraryTitle: 'Uložené skříňky: uložit vybranou, vložit do projektu, stáhnout nebo nahrát soubor',
     measureTitle: 'Změří vzdálenost podél osy X, Y nebo Z, body se přichytí ke stěnám desek (M)',
     copy: 'Kopírovat',
     copyTitle: 'Zkopíruje vybrané police/příčky pro vložení do jiné skříně (Ctrl+C)',
@@ -493,6 +499,32 @@ export const cs = {
     noCompartment: 'Přihrádka už neexistuje.',
     createDoors: 'Vytvořit dvířka',
     createDrawers: 'Vytvořit šuplíky',
+    section: {
+      title: 'Spodní šuplík',
+      frontHeight: 'Výška čela',
+      boxHeight: 'Výška korpusu šuplíku',
+      free: 'Volné místo za šuplíkem',
+      hint: 'Tažením myší šuplík otočíš, kolečkem přiblížíš. Najeď na pole, kótu nebo díl – zvýrazní se obojí.',
+    },
+  },
+
+  library: {
+    title: 'Knihovna skříněk',
+    saveSelected: 'Uložit vybranou skříňku',
+    selectCabinet: 'Nejdřív vyber skříňku – stačí kliknout na kterýkoli její díl.',
+    save: 'Uložit do knihovny',
+    download: 'Stáhnout soubor',
+    saved: (name: string) => `„${name}“ je uložená v knihovně.`,
+    items: 'Uložené skříňky',
+    empty: 'Knihovna je zatím prázdná.',
+    savedAt: 'Uloženo',
+    insert: 'Vložit',
+    confirmRemove: (name: string) => `Smazat „${name}“ z knihovny?`,
+    upload: 'Nahrát ze souboru…',
+    uploaded: (name: string) => `„${name}“ je nahraná do knihovny.`,
+    notACabinet: 'Soubor není uložená skříňka. Celý projekt otevřeš tlačítkem Otevřít.',
+    parts: (n: number) => `${n} desek`,
+    hint: 'Skříňka se uloží i se šuplíky, dvířky, materiály a hranami. Knihovna je v tomto prohlížeči – pro zálohu nebo poslání dál skříňku stáhni jako soubor. Vložená skříňka se postaví vedle ostatních; pak klikni na bod na ní a na místo, kam ho dát (Esc ji nechá, kde je).',
   },
 
   room: {

@@ -38,7 +38,7 @@ export function Toolbar() {
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0)
   const fileRef = useRef<HTMLInputElement>(null)
   const lang = useLang((s) => s.lang)
-  const duplicating = useUiStore((s) => !!s.duplicating)
+  const duplicating = useUiStore((s) => !!s.duplicating && !s.duplicating.move)
   const { lang: langT, common, errors, toolbar: t } = useT()
 
   const any = selection.length > 0
@@ -178,6 +178,9 @@ export function Toolbar() {
           </div>
 
           <div className="toolbar__group">
+            <button onClick={() => openDialog('library')} title={t.libraryTitle}>
+              {t.library}
+            </button>
             <button
               aria-pressed={measuring}
               onClick={() => setMeasuring(!measuring)}
