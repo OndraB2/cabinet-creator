@@ -60,7 +60,7 @@ export function DuplicateTool({ project }: { project: Project }) {
       const offset = offsetTo(base, point, ui.measureLock)
       if (AXES.every((a) => Math.abs(offset[a]) < EPS)) return
       ui.setDuplicating(null)
-      if (duplicating.move) {
+      if (duplicating.mode !== 'copy') {
         useProjectStore.getState().movePanels(duplicating.ids, offset)
         ui.setSelection(duplicating.ids)
       } else handleResult(useProjectStore.getState().duplicatePanels(duplicating.ids, offset))
@@ -74,7 +74,7 @@ export function DuplicateTool({ project }: { project: Project }) {
   const offsetKey = offset && AXES.map((a) => Math.round(offset[a] * 10)).join()
   const preview = useMemo(() => {
     if (!duplicating || !offset) return []
-    if (duplicating.move) {
+    if (duplicating.mode !== 'copy') {
       // the panels that end up somewhere else: the moved ones with their drawer parts
       const before = new Map(project.panels.map((p) => [p.id, p.pos]))
       const moved = movedProject(project, duplicating.ids, offset).panels

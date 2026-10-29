@@ -66,7 +66,9 @@ export function PanelMesh({ panel, material, bands, selected, onClick, onPointer
     panel.pos.z + panel.size.z / 2,
   ]
   const textures = useUiStore((s) => s.textures)
-  const showBands = useUiStore((s) => s.showBands)
+  // Picking points (tape, moving, duplicating) goes by the board edges: the band strips are left
+  // out then, as with the Edging button – the board keeps its finished size, band included.
+  const showBands = useUiStore((s) => s.showBands && !s.measuring && !s.duplicating)
   const look = textures ? lookOf(material) : 'plain'
   const geometry = useMemo(() => panelGeometry(panel, look), [panel, look])
   useEffect(() => () => geometry.dispose(), [geometry])

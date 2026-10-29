@@ -1102,3 +1102,25 @@ input[type='color'] {
   gap: 6px;
   justify-content: flex-end;
 }
+
+/* Outer size of the selected cabinet */
+.cabinet-size {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.cabinet-units {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.cabinet-units li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.cabinet-units .muted {
+  color: var(--muted);
+}

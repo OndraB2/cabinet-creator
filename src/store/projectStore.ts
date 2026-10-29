@@ -18,6 +18,7 @@ import { capitalize, renameCabinet } from '../model/names'
 import { tr } from '../i18n'
 import { duplicatePanels } from '../model/duplicate'
 import { insertCabinet, type CabinetTemplate } from '../model/cabinetFile'
+import { resizeCabinet } from '../model/resize'
 import { pasteInside, type ClipItem } from '../model/place'
 import { AXES, clonePanel, rotatePanel, vec } from '../model/geometry'
 
@@ -37,6 +38,7 @@ interface ProjectState {
   insertBetween(a: string, b: string, opts: InsertOptions): Result
   updatePanel(id: string, change: (p: Panel) => void): void
   setDimension(id: string, field: 'pos' | 'size', axis: Axis, value: number): void
+  resizeCabinet(panelId: string, axis: Axis, size: number): Result
   rotatePanel(id: string, about: Axis): void
   movePanels(ids: string[], delta: Vec3): void
   duplicatePanels(ids: string[], offset?: Vec3): Result
@@ -155,6 +157,13 @@ export const useProjectStore = create<ProjectState>()(
             change(c)
             return c
           })
+        },
+
+        resizeCabinet(panelId, axis, size) {
+          const r = resizeCabinet(get().project, panelId, axis, size)
+          if (typeof r === 'string') return r
+          set({ project: r })
+          return ok()
         },
 
         setDimension(id, field, axis, value) {

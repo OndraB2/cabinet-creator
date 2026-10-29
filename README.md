@@ -15,6 +15,9 @@ pnpm build      # statická verze do dist/
   v aktuálním jazyce, už existující si svoje názvy nechají. Export Demos je vždy v jejich českém formátu.
 - **Korpus…** vytvoří skříňku z vnějších rozměrů (dno/strop mezi boky nebo přes boky, záda, police).
   Přiložená záda (sololit/HDF) jsou standardně o 3 mm menší od každé vnější hrany a přepočítávají se s korpusem.
+- **Celá skříňka**: jeden klik vybere jednu desku, **dvojklik** (nebo klik na skupinu v seznamu dílů) celou skříňku –
+  vpravo je pak její název, **rozměry skříňky** (vnější šířka, výška, hloubka) a její šuplíky a dvířka. Šířka roste doprava, výška nahoru, hloubka dopředu – desky napříč se prodlouží, protější
+  strana a díly za polovinou skříňky se posunou, šuplíky a dvířka se přepočítají.
 - Klik na desku = výběr, **Shift+klik** = více desek. Vpravo se upravují rozměry, poloha, materiál, hrany a léto.
   Do číselných polí jde psát i výpočet (`600-2*18`).
 - **+ Dvířka**: klikni do skříně – dvířka (1 nebo 2 křídla podle šířky) zakryjí celou skříň; když skříň už má
@@ -38,6 +41,8 @@ pnpm build      # statická verze do dist/
   Esc ji nechá, kde je.
 - **Kopírovat / Vložit** (Ctrl+C / Ctrl+V): vybrané police a příčky vložíš do jiné skříně – klikni do ní. Police
   zachovají výšku ode dna, příčky vzdálenost od levého boku; šířka, napojení a číslování se přizpůsobí cílové skříni.
+  **Posunout** (G): vybrané díly nebo skříňku (dvojklik) přesune stejně – klikni na bod na nich a pak, kam ho dát;
+  přichytávání i zámek os X / Y / Z fungují jako u duplikování.
   **Duplikovat** (Ctrl+D): klikni na výchozí bod na vybraných dílech a pak, kam ho přesunout – kopie se posune
   o rozdíl. Body se přichytí k rohům, hranám a plochám desek, X / Y / Z zamkne posun na jednu osu, pravé tlačítko
   vybere výchozí bod znovu. Kopie celé skříně je nová skříň; police posunutá jen nahoru/dolů zůstane spojená
@@ -56,7 +61,8 @@ pnpm build      # statická verze do dist/
 - **Vložit mezi…** (2 rovnoběžné desky): police, příčky nebo záda přesně do mezery, i víc kusů rovnoměrně.
 - Spojené desky se přepočítávají: posuneš bok → dno, strop a police změní délku.
 - Pohled: levé tlačítko otáčí, pravé posouvá, kolečko přibližuje k místu pod kurzorem (blízko u cíle
-  pokračuje průletem dál, nikdy pod podlahu). Dvojklik na desku nebo podlahu nastaví střed otáčení.
+  pokračuje průletem dál, nikdy pod podlahu). Dvojklik na desku nebo podlahu nastaví střed otáčení;
+  dvojklik na skříňku ji navíc vybere celou.
 - Šipkami se deska posouvá a přichytává k plochám ostatních desek.
 - **Metr** (klávesa **M**): klikni na začátek a konec – měří se jen podél osy X, Y nebo Z a body se přichytí ke
   stěnám desek, hranám a rohům (se zapnutou místností i k jejím stěnám). Osa se vybere podle směru tahu, přednost má

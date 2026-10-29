@@ -8,7 +8,7 @@ import { CutListView } from './components/CutListView'
 import { Dialogs } from './components/Dialogs'
 import { useProjectStore } from './store/projectStore'
 import { useUiStore, type ViewPreset } from './store/uiStore'
-import { copySelection, startPaste, toggleDuplicate } from './store/actions'
+import { copySelection, startPaste, toggleDuplicate, toggleMove } from './store/actions'
 import { NumInput } from './components/NumInput'
 import { allUnits, unitOf } from './model/drawers'
 import { AXIS_COLOR } from './model/measure'
@@ -121,13 +121,14 @@ function DuplicateBar() {
   return (
     <div className="place-bar">
       <span title={t.hint}>
-        {duplicating.move ? (
+        {duplicating.mode === 'place' ? (
           <>
             <strong>{t.placeLabel}</strong> {duplicating.base ? t.placeTarget : t.placeBase}
           </>
         ) : (
           <>
-            <strong>{t.label}</strong> {duplicating.base ? t.pickTarget : t.pickBase}
+            <strong>{duplicating.mode === 'move' ? t.moveLabel : t.label}</strong>{' '}
+            {duplicating.base ? (duplicating.mode === 'move' ? t.moveTarget : t.pickTarget) : t.pickBase}
           </>
         )}
       </span>
@@ -141,7 +142,7 @@ function DuplicateBar() {
           </button>
         ))}
       </span>
-      <button onClick={() => ui.setDuplicating(null)}>{duplicating.move ? t.keepHere : common.cancelEsc}</button>
+      <button onClick={() => ui.setDuplicating(null)}>{duplicating.mode === 'place' ? t.keepHere : common.cancelEsc}</button>
     </div>
   )
 }
@@ -282,6 +283,7 @@ function useShortcuts() {
       else if (ctrl && key === 'c' && selection.length) copySelection()
       else if (ctrl && key === 'v') startPaste()
       else if (ctrl && key === 'd' && (selection.length || ui.duplicating)) toggleDuplicate()
+      else if (key === 'g' && !ctrl && (selection.length || ui.duplicating)) toggleMove()
       else if ((e.key === 'Delete' || e.key === 'Backspace') && selection.length) {
         useProjectStore.getState().deletePanels(selection)
         setSelection([])

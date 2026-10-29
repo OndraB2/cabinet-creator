@@ -21,6 +21,17 @@ export function cabinetOf(project: Project, id: string): Panel[] {
 
 const prefixOf = (name: string) => (name.includes(NAME_SEPARATOR) ? name.slice(0, name.indexOf(NAME_SEPARATOR)) : '')
 
+/** The boards of a cabinet one picks as a whole: its carcass, without the drawer parts. */
+export const carcassOf = (project: Project, id: string): Panel[] => cabinetOf(project, id).filter((p) => !p.drawerId)
+
+/** The selection is a whole cabinet (all of its carcass boards, nothing else): that carcass. */
+export function wholeCabinet(project: Project, selection: string[]): Panel[] | null {
+  if (selection.length < 2) return null
+  const carcass = carcassOf(project, selection[0])
+  const ids = new Set(selection)
+  return carcass.length === ids.size && carcass.every((p) => ids.has(p.id)) ? carcass : null
+}
+
 /** The cabinet's name prefix ("Skříňka" from "Skříňka – bok levý"): the most common one among its panels. */
 export function cabinetPrefix(project: Project, panelId: string): string {
   const counts = new Map<string, number>()

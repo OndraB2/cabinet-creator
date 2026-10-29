@@ -23,6 +23,7 @@ import { NumInput } from './NumInput'
 import { CatalogCodeInput } from './CatalogCodeInput'
 import { DrawerPreview } from './DrawerSection'
 import { CabinetPreview } from './CabinetPreview'
+import { ColorInput } from './ColorInput'
 import { drawerSection, type SectionKey } from '../model/drawerSection'
 import { RUNNER_PRESETS, applyPreset, matchPreset } from '../model/runners'
 import { LOOKS, decorLook, lookOf, type Look } from '../model/decor'
@@ -418,11 +419,7 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
                 </select>
               </td>
               <td>
-                <input
-                  type="color"
-                  value={m.color}
-                  onChange={(e) => store.upsertMaterial({ ...m, color: e.target.value })}
-                />
+                <ColorInput value={m.color} onCommit={(color) => store.upsertMaterial({ ...m, color })} />
               </td>
               <td>
                 <button className="small icon" title={common.delete} onClick={() => handleResult(store.deleteMaterial(m.id))}>
@@ -479,11 +476,7 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
                 <NumInput value={b.thickness} min={0} onCommit={(thickness) => store.upsertBand({ ...b, thickness })} />
               </td>
               <td>
-                <input
-                  type="color"
-                  value={b.color}
-                  onChange={(e) => store.upsertBand({ ...b, color: e.target.value })}
-                />
+                <ColorInput value={b.color} onCommit={(color) => store.upsertBand({ ...b, color })} />
               </td>
               <td>
                 <button className="small icon" title={common.delete} onClick={() => store.deleteBand(b.id)}>
@@ -1140,7 +1133,7 @@ function LibraryDialog({ onClose }: { onClose: () => void }) {
                         const r = useProjectStore.getState().insertCabinet(item.cabinet)
                         if (!handleResult(r) || typeof r === 'string') return
                         // placed next to the others; now pick a point on it and where it goes
-                        useUiStore.getState().setDuplicating({ ids: r.ids, base: null, move: true })
+                        useUiStore.getState().setDuplicating({ ids: r.ids, base: null, mode: 'place' })
                         useUiStore.getState().fit()
                         onClose()
                       }}

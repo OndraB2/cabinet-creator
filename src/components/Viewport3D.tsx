@@ -30,6 +30,7 @@ import { cabinetOf } from '../model/names'
 import { insertBetween } from '../model/insert'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
+import { selectCabinet } from '../store/actions'
 import { PanelMesh } from './PanelMesh'
 import { TapeMeasure } from './TapeMeasure'
 import { DuplicateTool } from './DuplicateTool'
@@ -54,7 +55,8 @@ const FLOOR_CLEARANCE = 100
 /**
  * Navigation on top of the orbit controls:
  * - zooming in close to the orbit point keeps flying forward instead of slowing to a crawl,
- * - double-click sets the orbit point to the board (or floor) under the pointer.
+ * - double-click sets the orbit point to the board (or floor) under the pointer, and on a board
+ *   selects its whole cabinet.
  */
 function NavigationHelpers() {
   const gl = useThree((s) => s.gl)
@@ -91,6 +93,18 @@ function NavigationHelpers() {
       if (!point) return
       c.target.copy(point)
       c.update()
+      // the tools use clicks for themselves
+      const ui = useUiStore.getState()
+      if (ui.placing || ui.measuring || ui.duplicating) return
+      // the nearest board – the selection arrows or dimension lines may be hit before it
+      const panelOf = (o: THREE.Object3D | null): string | undefined => {
+        for (; o; o = o.parent) if (o.userData.panelId) return o.userData.panelId
+      }
+      const id = raycaster
+        .intersectObjects(scene.children, true)
+        .map((h) => panelOf(h.object))
+        .find(Boolean)
+      if (id) selectCabinet(id)
     }
     el.addEventListener('wheel', onWheel, { passive: true })
     el.addEventListener('dblclick', onDoubleClick)
@@ -614,6 +628,8 @@ export function Viewport3D() {
     >
       <Canvas
         onPointerMissed={(e) => {
+          // a double click counts as missed on boards without a handler of their own; it selects the cabinet
+          if (e.type === 'dblclick') return
           const moved = Math.hypot(e.clientX - down.current.x, e.clientY - down.current.y)
           const ui = useUiStore.getState()
           if (moved > 4 || recentlyDragged() || recentToolClick() || ui.placing || ui.measuring || ui.duplicating) return

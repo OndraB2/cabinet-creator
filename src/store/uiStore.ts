@@ -76,10 +76,10 @@ interface UiState {
   measureLock: Axis | null
   tapes: Tape[]
   /**
-   * Duplicating with a base point: the panels to copy and the point picked on them (null = not
-   * yet). With `move` they are moved instead – placing a cabinet just inserted from the library.
+   * Copying or moving panels with a base point: the panels and the point picked on them (null =
+   * not yet). 'place' moves a cabinet just inserted from the library.
    */
-  duplicating: { ids: string[]; base: Vec3 | null; move?: boolean } | null
+  duplicating: { ids: string[]; base: Vec3 | null; mode: 'copy' | 'move' | 'place' } | null
 
   select(id: string, additive: boolean): void
   setSelection(ids: string[]): void

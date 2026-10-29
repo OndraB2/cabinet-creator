@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { useStore } from 'zustand'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
-import { copySelection, handleResult, startPaste, toggleDuplicate } from '../store/actions'
+import { copySelection, handleResult, startPaste, toggleDuplicate, toggleMove } from '../store/actions'
 import { DEFAULT_ROOM } from '../model/defaults'
 import { readProjectFile, saveProjectFile } from '../io/files'
 import { LANGS, setLang, useLang, useT } from '../i18n'
@@ -38,7 +38,7 @@ export function Toolbar() {
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0)
   const fileRef = useRef<HTMLInputElement>(null)
   const lang = useLang((s) => s.lang)
-  const duplicating = useUiStore((s) => !!s.duplicating && !s.duplicating.move)
+  const tool = useUiStore((s) => s.duplicating?.mode)
   const { lang: langT, common, errors, toolbar: t } = useT()
 
   const any = selection.length > 0
@@ -206,7 +206,10 @@ export function Toolbar() {
             >
               {t.paste}{clipboard ? ` (${clipboard.length})` : ''}
             </button>
-            <button disabled={!any && !duplicating} aria-pressed={duplicating} onClick={toggleDuplicate} title={t.duplicateTitle}>
+            <button disabled={!any && tool !== 'move'} aria-pressed={tool === 'move'} onClick={toggleMove} title={t.moveTitle}>
+              {t.move}
+            </button>
+            <button disabled={!any && tool !== 'copy'} aria-pressed={tool === 'copy'} onClick={toggleDuplicate} title={t.duplicateTitle}>
               {t.duplicate}
             </button>
             <button disabled={!any} onClick={() => setSelection(connectedTo(selection))} title={t.selectJoinedTitle}>

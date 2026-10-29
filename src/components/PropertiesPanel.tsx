@@ -5,7 +5,9 @@ import { cutPart } from '../model/cutlist'
 import { jointBetween } from '../model/joints'
 import { unitOf } from '../model/drawers'
 import { handleResult } from '../store/actions'
-import { cabinetOf, cabinetPrefix } from '../model/names'
+import { cabinetOf, cabinetPrefix, wholeCabinet } from '../model/names'
+import { groupParts } from '../model/groups'
+import { cabinetSize } from '../model/resize'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { NumInput } from './NumInput'
@@ -42,6 +44,31 @@ function CabinetName({ panel, project }: { panel: Panel; project: Project }) {
         onKeyDown={(e) => e.key === 'Enter' && commit()}
       />
     </label>
+  )
+}
+
+/** Outer width, height and depth of the whole cabinet the panel belongs to. */
+function CabinetSize({ panelId, project }: { panelId: string; project: Project }) {
+  const t = useT().props
+  const size = cabinetSize(project, panelId)
+  if (!size) return null
+  return (
+    <>
+      <h3>{t.cabinetSize}</h3>
+      <div className="cabinet-size">
+        {AXES.map((a) => (
+          <label key={a} className="field field--compact">
+            <span>{t.dim[a]}</span>
+            <NumInput
+              value={Math.round(size[a] * 10) / 10}
+              min={1}
+              onCommit={(v) => handleResult(useProjectStore.getState().resizeCabinet(panelId, a, v))}
+            />
+          </label>
+        ))}
+      </div>
+      <p className="hint">{t.cabinetSizeHint}</p>
+    </>
   )
 }
 
@@ -219,6 +246,42 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
   )
 }
 
+/** A whole cabinet picked (double click, or its group in the parts list): its own settings. */
+function CabinetProperties({ carcass, project }: { carcass: Panel[]; project: Project }) {
+  const { common, parts, props: t } = useT()
+  const first = carcass[0]
+  const ids = new Set(carcass.map((p) => p.id))
+  const drawers = project.drawers.filter((d) => ids.has(d.left))
+  const label = groupParts(project).cabinets.find((c) => c.panels.includes(first))?.label
+  return (
+    <div className="props">
+      <p>
+        <strong>{label}</strong> – {t.cabinetBoards(carcass.length)}
+      </p>
+      <CabinetName panel={first} project={project} />
+      <CabinetSize panelId={first.id} project={project} />
+      {drawers.length > 0 && (
+        <>
+          <h3>{t.cabinetUnits}</h3>
+          <ul className="cabinet-units">
+            {drawers.map((d) => (
+              <li key={d.id}>
+                <span>
+                  {d.name} <span className="muted">{d.kind === 'doors' ? parts.leaves(d.count) : common.pcsCount(d.count)}</span>
+                </span>
+                <button className="small" onClick={() => useUiStore.getState().editDrawer(d)}>
+                  {d.kind === 'doors' ? t.editDoors : t.editDrawers}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="hint">{t.cabinetHint}</p>
+    </div>
+  )
+}
+
 /** Open or close the drawer / door leaf this part belongs to (view only). */
 function OpenToggle({ panel, kind }: { panel: Panel; kind: Drawer['kind'] }) {
   const unit = unitOf(panel.id)
@@ -319,6 +382,7 @@ export function PropertiesPanel() {
   const selection = useUiStore((s) => s.selection)
   const selected = project.panels.filter((p) => selection.includes(p.id))
   const t = useT().props
+  const carcass = wholeCabinet(project, selection)
 
   return (
     <aside className="sidebar sidebar--right">
@@ -329,7 +393,8 @@ export function PropertiesPanel() {
         ) : (
           <PanelProperties panel={selected[0]} project={project} />
         ))}
-      {selected.length > 1 && (
+      {carcass && <CabinetProperties carcass={carcass} project={project} />}
+      {selected.length > 1 && !carcass && (
         <div className="props">
           <p>
             <Rich text={t.selected(selected.length)} />

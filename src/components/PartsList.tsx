@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import type { Panel, Project } from '../model/types'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
@@ -9,6 +9,23 @@ import { drawerPartName, groupParts, shortName } from '../model/groups'
 import { useT } from '../i18n'
 
 const additive = (e: MouseEvent) => e.shiftKey || e.ctrlKey || e.metaKey
+
+/**
+ * Scrolls the list to a row when it becomes selected – picked in the 3D view – unless the row
+ * is already in sight. A cabinet's header goes to the top, so its parts show under it.
+ */
+function useReveal(active: boolean, block: ScrollLogicalPosition) {
+  const ref = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!active || !el) return
+    const list = el.closest('.sidebar')?.getBoundingClientRect()
+    const row = el.getBoundingClientRect()
+    if (list && row.top >= list.top && row.bottom <= list.bottom) return
+    el.scrollIntoView({ block, behavior: 'smooth' })
+  }, [active, block])
+  return ref
+}
 
 /** Eye button: shows/hides the given panels in the 3D view. Half-transparent when only some are hidden. */
 function EyeToggle({ ids, label }: { ids: string[]; label: string }) {
@@ -37,12 +54,15 @@ function EyeToggle({ ids, label }: { ids: string[]; label: string }) {
 
 function PartRow({ panel, project, label, depth }: { panel: Panel; project: Project; label: string; depth: number }) {
   const selected = useUiStore((s) => s.selection.includes(panel.id))
+  // only a board picked alone: with a whole cabinet picked, its header is the one to show
+  const alone = useUiStore((s) => s.selection.length === 1 && s.selection[0] === panel.id)
   const isHidden = useUiStore((s) => s.hidden.includes(panel.id))
   const select = useUiStore((s) => s.select)
   const t = useT().parts
   const c = cutPart(project, panel)
+  const ref = useReveal(alone, 'nearest')
   return (
-    <li className={isHidden ? 'part-row part-row--hidden' : 'part-row'}>
+    <li ref={ref} className={isHidden ? 'part-row part-row--hidden' : 'part-row'}>
       <button
         className={selected ? 'part part--selected' : 'part'}
         style={{ paddingLeft: 6 + depth * 16 }}
@@ -88,8 +108,9 @@ function GroupRow({
   const setSelection = useUiStore((s) => s.setSelection)
   const t = useT().parts
   const all = ids.length > 0 && ids.every((id) => selection.includes(id))
+  const ref = useReveal(all && ids.length > 1, 'start')
   return (
-    <li className={`group-row group-row--${depth}`}>
+    <li ref={ref} className={`group-row group-row--${depth}`}>
       <button className="group-row__caret" onClick={onToggle} aria-expanded={open} aria-label={open ? t.collapse : t.expand}>
         {open ? '▾' : '▸'}
       </button>

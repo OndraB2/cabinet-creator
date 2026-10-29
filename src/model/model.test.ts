@@ -11,11 +11,12 @@ import { clearGaps } from './measure'
 import { evalExpr } from './expr'
 import { copyInside, pasteInside, planAt, type ClipItem, type InsideKind } from './place'
 import { allUnits, buildDrawer, cabinetSpan, defaultDrawer, extensionShare, findCompartment, hingeOf, unitOf } from './drawers'
-import { partName, renameCabinet } from './names'
+import { carcassOf, partName, renameCabinet, wholeCabinet } from './names'
 import { drawerPartName, groupParts, shortName } from './groups'
 import { duplicatePanels } from './duplicate'
 import { drawerSection, readableScale } from './drawerSection'
 import { extractCabinet, insertCabinet, isCabinetTemplate } from './cabinetFile'
+import { cabinetSize, resizeCabinet } from './resize'
 import { rotatePanel, vec } from './geometry'
 import { setLang } from '../i18n'
 
@@ -1167,5 +1168,68 @@ describe('cabinet library', () => {
     const white = project.materials.find((m) => m.name === 'DTD bílá 18 mm')!
     expect(white.id).not.toBe('m_dtd_white')
     expect(project.panels.find((x) => x.name === 'Botník – bok levý')!.materialId).toBe(white.id)
+  })
+})
+
+describe('resizing a cabinet', () => {
+  const ok2 = (r: Project | string) => {
+    if (typeof r === 'string') throw new Error(r)
+    return r
+  }
+  const base = () => carcass({ back: 'overlay', shelves: 1, shelfSetback: 20 })
+
+  it('width: the right side moves, bottom, top, shelf and back get longer', () => {
+    const p0 = base()
+    const p = ok2(resizeCabinet(p0, p0.panels[0].id, 'x', 800))
+    expect(cabinetSize(p, p.panels[0].id)!.x).toBe(800)
+    expect(byName(p, 'bok levý').pos.x).toBe(0)
+    expect(byName(p, 'bok pravý').pos.x).toBe(800 - 18)
+    for (const n of ['dno', 'strop', 'police']) expect(byName(p, n).size.x).toBe(800 - 36)
+    expect(byName(p, 'záda').size.x).toBe(800 - 6)
+  })
+
+  it('height: the top moves up, the sides get taller, the bottom stays', () => {
+    const p0 = base()
+    const p = ok2(resizeCabinet(p0, p0.panels[0].id, 'y', 900))
+    expect(cabinetSize(p, p.panels[0].id)!.y).toBe(900)
+    expect(byName(p, 'bok levý').size.y).toBe(900)
+    expect(byName(p, 'strop').pos.y).toBe(900 - 18)
+    expect(byName(p, 'dno').pos.y).toBe(0)
+  })
+
+  it('depth: grows to the front, the shelf keeps its setback, the back stays', () => {
+    const p0 = base()
+    const shelf0 = byName(p0, 'police')
+    const p = ok2(resizeCabinet(p0, p0.panels[0].id, 'z', 600))
+    expect(cabinetSize(p, p.panels[0].id)!.z).toBe(600)
+    expect(byName(p, 'police').size.z).toBe(shelf0.size.z + 40)
+    expect(byName(p, 'záda').pos.z).toBe(byName(p0, 'záda').pos.z)
+  })
+
+  it('drawers follow the new carcass', () => {
+    const p0 = carcass({ back: 'overlay', shelves: 0 })
+    const d = defaultDrawer(p0, findCompartment(p0, vec(300, 300, 300))!, { name: 'Šuplík', count: 2 })
+    const p1 = solve({ ...p0, drawers: [d] }).project
+    const p = ok2(resizeCabinet(p1, p1.panels[0].id, 'x', 900))
+    const front = p.panels.find((x) => x.drawerId && x.id.endsWith('_front'))!
+    expect(front.size.x).toBeGreaterThan(800)
+  })
+
+  it('too small is refused', () => {
+    const p0 = base()
+    expect(resizeCabinet(p0, p0.panels[0].id, 'x', 20)).toBe('Tak malá skříňka nejde – některá deska by neměla žádný rozměr.')
+  })
+})
+
+describe('whole cabinet selection', () => {
+  it('is the carcass without drawer parts, and only when all of it is selected', () => {
+    const p0 = carcass({ back: 'overlay', shelves: 1 })
+    const d = defaultDrawer(p0, findCompartment(p0, vec(300, 100, 300))!, { name: 'Šuplík', count: 2 })
+    const p = solve({ ...p0, drawers: [d] }).project
+    const carcassIds = carcassOf(p, p.panels[0].id).map((x) => x.id)
+    expect(carcassIds).toHaveLength(6)
+    expect(wholeCabinet(p, carcassIds)).toHaveLength(6)
+    expect(wholeCabinet(p, carcassIds.slice(1))).toBeNull()
+    expect(wholeCabinet(p, [carcassIds[0]])).toBeNull()
   })
 })
