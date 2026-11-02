@@ -23,6 +23,9 @@ ostatní větve dostanou náhledovou adresu. Nastavení projektu v Cloudflare:
 
 Hlavičky pro cache jsou v `public/_headers`.
 
+Na telefonu (a malém dotykovém tabletu) se místo editoru ukáže úvodní stránka s reelem (`public/reel.mp4`,
+`public/reel.jpg`) a tlačítkem pro poslání odkazu na počítač; editor se načte, až když ho někdo přesto otevře.
+
 ## Ovládání
 
 - **CS / EN** vpravo nahoře přepíná jazyk (poprvé se vybere podle prohlížeče). Nové díly dostanou názvy

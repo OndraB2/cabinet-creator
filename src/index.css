@@ -453,26 +453,18 @@ input[type='file'] {
 .menu__list kbd {
   margin-left: auto;
 }
-.menu__sep {
-  height: 1px;
-  margin: 4px 2px;
-  background: var(--line);
-}
-.menu__row {
-  display: flex;
+.lang-switch {
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 6px 4px 10px;
+  padding-left: 8px;
+  margin-left: 4px;
+  border-left: 1px solid var(--line);
   color: var(--ink-2);
 }
-.menu__row .segmented button {
-  width: auto;
-  justify-content: center;
+.lang-switch svg {
+  margin-right: 4px;
 }
-.menu__row .segmented button[aria-pressed='true'] {
-  background: var(--accent-soft);
-  border-color: var(--accent-line);
+.lang-switch button {
+  font-weight: 600;
 }
 
 kbd {
@@ -1750,4 +1742,114 @@ kbd {
 }
 .warn-icon {
   color: var(--warn);
+}
+
+/* Phone landing: what a visitor from the reel sees instead of the editor. Orange is the reel's brand colour. */
+.landing {
+  --brand: #ffb547;
+  min-height: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px 20px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.landing__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.landing__top .logo {
+  width: 32px;
+  height: 32px;
+}
+.landing__name {
+  font-size: 20px;
+  font-weight: 800;
+  margin-right: auto;
+}
+.landing__name em {
+  font-style: normal;
+  color: var(--brand);
+}
+.landing .lang-switch {
+  border-left: 0;
+}
+.landing .lang-switch button {
+  min-height: 32px;
+  font-size: 14px;
+}
+.landing__tagline {
+  margin: 4px 0 0;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.landing__video {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  aspect-ratio: 9 / 16;
+  object-fit: contain;
+  border-radius: 12px;
+  background: #0e1014;
+}
+.landing__points {
+  margin: 0;
+  text-wrap: pretty;
+  padding-left: 1.4em;
+  display: grid;
+  gap: 4px;
+}
+.landing__points li::marker {
+  color: var(--brand);
+  font-weight: 700;
+}
+.landing__desktop {
+  margin: 0;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+button.landing__share {
+  min-height: 52px;
+  padding: 10px 16px;
+  gap: 10px;
+  justify-content: center;
+  white-space: normal;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 700;
+  border-radius: 10px;
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #0e1014;
+}
+button.landing__share:hover:not(:disabled) {
+  background: #ffc670;
+  border-color: #ffc670;
+}
+.landing__note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.landing__url {
+  font-family: var(--font-num);
+  color: var(--ink);
+  user-select: all;
+  word-break: break-all;
+}
+button.landing__open {
+  align-self: center;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

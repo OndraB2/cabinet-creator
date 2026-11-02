@@ -4,6 +4,18 @@ import { DEMOS } from '../features'
 export const en: Messages = {
   lang: { title: 'Language', cs: 'CS', en: 'EN' },
 
+  mobile: {
+    tagline: 'Design a cabinet in 3D, get the cut list.',
+    points: ['Type the outer size of the carcass', 'Click to add drawers and doors', 'Get the cut list with edging and m²'],
+    desktop: 'Designing happens on a computer with a mouse. Send yourself the link and open it there.',
+    share: 'Send the link to my computer',
+    shareText: 'Kerfmate – 3D cabinet design with a cut list',
+    copied: 'Link copied – paste it into an email or a message.',
+    copyFailed: 'Send yourself this address:',
+    open: 'Open the editor anyway',
+    video: 'Demo: a cabinet and its cut list in 15 seconds',
+  },
+
   common: {
     close: 'Close',
     cancel: 'Cancel',

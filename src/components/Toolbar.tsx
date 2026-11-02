@@ -6,7 +6,7 @@ import { useUiStore } from '../store/uiStore'
 import { handleResult } from '../store/actions'
 import { DEFAULT_ROOM } from '../model/defaults'
 import { readProjectFile, saveProjectFile } from '../io/files'
-import { LANGS, setLang, useLang, useT } from '../i18n'
+import { useT } from '../i18n'
 import {
   CarcassIcon,
   DoorsIcon,
@@ -18,6 +18,7 @@ import {
   SideIcon,
 } from './icons'
 import { ic, tip } from './ui'
+import { LangSwitch } from './LangSwitch'
 
 function Tool({
   icon,
@@ -54,13 +55,12 @@ function Tool({
   )
 }
 
-/** New, open, save and the language, in one menu: used rarely, so out of the way. */
+/** New, open and save, in one menu: used rarely, so out of the way. */
 function FileMenu({ onOpen }: { onOpen: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const project = useProjectStore((s) => s.project)
-  const lang = useLang((s) => s.lang)
-  const { lang: langT, toolbar: t } = useT()
+  const { toolbar: t } = useT()
 
   useEffect(() => {
     if (!open) return
@@ -127,17 +127,6 @@ function FileMenu({ onOpen }: { onOpen: () => void }) {
               {t.save}
               <kbd>Ctrl+S</kbd>
             </button>
-          </li>
-          <li role="separator" className="menu__sep" />
-          <li role="none" className="menu__row">
-            {langT.title}
-            <span className="segmented" role="group" aria-label={langT.title}>
-              {LANGS.map((l) => (
-                <button key={l} className="small" aria-pressed={lang === l} onClick={() => setLang(l)}>
-                  {langT[l]}
-                </button>
-              ))}
-            </span>
           </li>
         </ul>
       )}
@@ -306,6 +295,7 @@ export function Toolbar() {
           onClick={() => openDialog('materials')}
         />
         <FileMenu onOpen={() => fileRef.current?.click()} />
+        <LangSwitch />
         <input
           ref={fileRef}
           type="file"

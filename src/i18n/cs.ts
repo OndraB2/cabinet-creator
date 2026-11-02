@@ -6,6 +6,19 @@ import { DEMOS } from '../features'
 export const cs = {
   lang: { title: 'Jazyk', cs: 'CS', en: 'EN' },
 
+  /** The page phones get instead of the editor. */
+  mobile: {
+    tagline: 'Navrhni skříňku ve 3D, dostaneš kusovník pro nářez.',
+    points: ['Zadáš vnější rozměry korpusu', 'Klikneš na šuplíky a dvířka', 'Máš kusovník s olepením a m²'],
+    desktop: 'Navrhuje se na počítači s myší. Pošli si odkaz a otevři ho tam.',
+    share: 'Pošli si odkaz na počítač',
+    shareText: 'Kerfmate – návrh skříněk ve 3D s kusovníkem pro nářez',
+    copied: 'Odkaz je zkopírovaný – vlož si ho do e-mailu nebo zprávy.',
+    copyFailed: 'Pošli si tuhle adresu:',
+    open: 'Přesto otevřít editor',
+    video: 'Ukázka: skříňka a kusovník za 15 sekund',
+  },
+
   common: {
     close: 'Zavřít',
     cancel: 'Zrušit',
