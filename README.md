@@ -9,6 +9,9 @@ pnpm test       # testy výpočtů (spoje, kusovník)
 pnpm build      # statická verze do dist/
 ```
 
+Funkce dodavatele Demos (kódy sortimentu, export objednávky) se vypnou řádkem `VITE_DEMOS=off`
+v souboru `.env.local` (git ho ignoruje); smazáním řádku se zase zapnou.
+
 ## Ovládání
 
 - **CS / EN** vpravo nahoře přepíná jazyk (poprvé se vybere podle prohlížeče). Nové díly dostanou názvy

@@ -1,6 +1,8 @@
 // Czech texts – the source the other languages follow (see Messages).
 // Numbers come in already formatted; **text** is shown bold where the text goes through <Rich>.
 
+import { DEMOS } from '../features'
+
 export const cs = {
   lang: { title: 'Jazyk', cs: 'CS', en: 'EN' },
 
@@ -199,7 +201,7 @@ export const cs = {
     redo: 'Znovu (Ctrl+Y)',
     room: 'Místnost…',
     materials: 'Materiály…',
-    materialsTitle: 'Desky a hrany projektu, kódy sortimentu Demos',
+    materialsTitle: DEMOS ? 'Desky a hrany projektu, kódy sortimentu Demos' : 'Desky a hrany projektu',
     roomTitle: 'Obdélníková místnost se stěnami, okny a dveřmi',
     file: 'Soubor',
     tools: 'Nástroje',
@@ -465,7 +467,9 @@ export const cs = {
     addMaterial: 'Přidat materiál',
     bands: 'Hrany',
     addBand: 'Přidat hranu',
-    hint: 'Změna tloušťky materiálu se hned promítne do všech desek a spojů. Kód sortimentu hledá v ceníku Demos podle kódu nebo názvu (např. „h3734 18“).',
+    hint:
+      'Změna tloušťky materiálu se hned promítne do všech desek a spojů.' +
+      (DEMOS ? ' Kód sortimentu hledá v ceníku Demos podle kódu nebo názvu (např. „h3734 18“).' : ''),
   },
 
   drawer: {

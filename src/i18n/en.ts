@@ -1,4 +1,5 @@
 import type { Messages } from './cs'
+import { DEMOS } from '../features'
 
 export const en: Messages = {
   lang: { title: 'Language', cs: 'CS', en: 'EN' },
@@ -196,7 +197,7 @@ export const en: Messages = {
     redo: 'Redo (Ctrl+Y)',
     room: 'Room…',
     materials: 'Materials…',
-    materialsTitle: 'Boards and edge bands of the project, Demos product codes',
+    materialsTitle: DEMOS ? 'Boards and edge bands of the project, Demos product codes' : 'Boards and edge bands of the project',
     roomTitle: 'Rectangular room with walls, windows and doors',
     file: 'File',
     tools: 'Tools',
@@ -461,7 +462,9 @@ export const en: Messages = {
     addMaterial: 'Add material',
     bands: 'Edging',
     addBand: 'Add edging',
-    hint: 'A change of material thickness shows in all boards and joints right away. The product code searches the Demos price list by code or name (e.g. “h3734 18”).',
+    hint:
+      'A change of material thickness shows in all boards and joints right away.' +
+      (DEMOS ? ' The product code searches the Demos price list by code or name (e.g. “h3734 18”).' : ''),
   },
 
   drawer: {

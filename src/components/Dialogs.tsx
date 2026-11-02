@@ -22,6 +22,7 @@ import { useUiStore } from '../store/uiStore'
 import { handleResult } from '../store/actions'
 import { NumInput } from './NumInput'
 import { CatalogCodeInput } from './CatalogCodeInput'
+import { DEMOS } from '../features'
 import { DrawerPreview } from './DrawerSection'
 import { CabinetPreview } from './CabinetPreview'
 import { ColorInput } from './ColorInput'
@@ -421,7 +422,7 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
         <thead>
           <tr>
             <th>{common.name}</th>
-            <th title={t.codeTitle}>{t.code}</th>
+            {DEMOS && <th title={t.codeTitle}>{t.code}</th>}
             <th>{common.thickness}</th>
             <th>{t.grain}</th>
             <th title={t.lookTitle}>{t.look}</th>
@@ -435,23 +436,25 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
               <td>
                 <input value={m.name} onChange={(e) => store.upsertMaterial({ ...m, name: e.target.value })} />
               </td>
-              <td>
-                <CatalogCodeInput
-                  value={m.code}
-                  kind="board"
-                  thickness={m.thickness}
-                  onCommit={(code, item) =>
-                    store.upsertMaterial({
-                      ...m,
-                      code,
-                      // a new row takes the name of the first catalog item picked for it
-                      name: item && m.name === names.newMaterial ? item.name : m.name,
-                      // look and colour of the decor, as far as its name tells
-                      ...(item ? decorLook(item.name) : null),
-                    })
-                  }
-                />
-              </td>
+              {DEMOS && (
+                <td>
+                  <CatalogCodeInput
+                    value={m.code}
+                    kind="board"
+                    thickness={m.thickness}
+                    onCommit={(code, item) =>
+                      store.upsertMaterial({
+                        ...m,
+                        code,
+                        // a new row takes the name of the first catalog item picked for it
+                        name: item && m.name === names.newMaterial ? item.name : m.name,
+                        // look and colour of the decor, as far as its name tells
+                        ...(item ? decorLook(item.name) : null),
+                      })
+                    }
+                  />
+                </td>
+              )}
               <td>
                 <NumInput
                   value={m.thickness}
@@ -507,7 +510,7 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
         <thead>
           <tr>
             <th>{common.name}</th>
-            <th title={t.codeTitle}>{t.code}</th>
+            {DEMOS && <th title={t.codeTitle}>{t.code}</th>}
             <th>{common.thickness}</th>
             <th>{common.colour}</th>
             <th />
@@ -519,22 +522,24 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
               <td>
                 <input value={b.name} onChange={(e) => store.upsertBand({ ...b, name: e.target.value })} />
               </td>
-              <td>
-                <CatalogCodeInput
-                  value={b.code}
-                  kind="band"
-                  thickness={b.thickness}
-                  onCommit={(code, item) => {
-                    const decor = item && decorLook(item.name)
-                    store.upsertBand({
-                      ...b,
-                      code,
-                      name: item && b.name === names.newBand ? item.name : b.name,
-                      color: decor?.color ?? b.color,
-                    })
-                  }}
-                />
-              </td>
+              {DEMOS && (
+                <td>
+                  <CatalogCodeInput
+                    value={b.code}
+                    kind="band"
+                    thickness={b.thickness}
+                    onCommit={(code, item) => {
+                      const decor = item && decorLook(item.name)
+                      store.upsertBand({
+                        ...b,
+                        code,
+                        name: item && b.name === names.newBand ? item.name : b.name,
+                        color: decor?.color ?? b.color,
+                      })
+                    }}
+                  />
+                </td>
+              )}
               <td>
                 <NumInput value={b.thickness} min={0} onCommit={(thickness) => store.upsertBand({ ...b, thickness })} />
               </td>

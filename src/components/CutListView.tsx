@@ -8,6 +8,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { NumInput } from './NumInput'
 import { locale, useT } from '../i18n'
+import { DEMOS } from '../features'
 import { ic } from './ui'
 
 function BandCell({ band }: { band: EdgeBand | null }) {
@@ -26,7 +27,7 @@ export function CutListView() {
   const { setTab, setSelection } = useUiStore()
   const { common, cutList: t } = useT()
   const list = useMemo(() => buildCutList(project), [project])
-  const missing = useMemo(() => missingCodes(list), [list])
+  const missing = useMemo(() => (DEMOS ? missingCodes(list) : []), [list])
   const anyway = useRef<HTMLButtonElement>(null)
 
   return (
@@ -57,21 +58,23 @@ export function CutListView() {
             <Download {...ic} />
             {t.downloadCsv}
           </button>
-          <button
-            onClick={() => {
-              // Missing codes: the warning below asks first.
-              if (missing.length) {
-                anyway.current?.scrollIntoView({ block: 'nearest' })
-                anyway.current?.focus()
-              } else exportDemosCsv(project, list)
-            }}
-            disabled={!list.groups.length}
-            data-tip={t.demosTitle}
-            data-tip-align="end"
-          >
-            {missing.length > 0 ? <TriangleAlert {...ic} className="warn-icon" /> : <Download {...ic} />}
-            {t.demos}
-          </button>
+          {DEMOS && (
+            <button
+              onClick={() => {
+                // Missing codes: the warning below asks first.
+                if (missing.length) {
+                  anyway.current?.scrollIntoView({ block: 'nearest' })
+                  anyway.current?.focus()
+                } else exportDemosCsv(project, list)
+              }}
+              disabled={!list.groups.length}
+              data-tip={t.demosTitle}
+              data-tip-align="end"
+            >
+              {missing.length > 0 ? <TriangleAlert {...ic} className="warn-icon" /> : <Download {...ic} />}
+              {t.demos}
+            </button>
+          )}
           <button className="primary" onClick={() => window.print()} disabled={!list.groups.length}>
             <Printer {...ic} />
             {t.print}
