@@ -158,9 +158,7 @@ export function Toolbar() {
   return (
     <header className="toolbar">
       <div className="toolbar__brand">
-        <span className="logo" aria-hidden>
-          <CarcassIcon />
-        </span>
+        <img className="logo" src="/favicon.svg" alt="Kerfmate" title="Kerfmate" />
         <input
           className="project-name"
           value={project.name}

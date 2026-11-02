@@ -323,14 +323,9 @@ input[type='file'] {
   flex: none;
 }
 .logo {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 26px;
   height: 26px;
-  border-radius: var(--radius);
-  background: var(--field);
-  border: 1px solid var(--line-strong);
-  color: var(--accent-ink);
 }
 .project-name {
   font-weight: 600;
