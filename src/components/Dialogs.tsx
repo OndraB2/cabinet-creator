@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Plus, X } from 'lucide-react'
 import type { Axis, Drawer, EdgeBand, Material, Room, RoomOpening, RoomWall } from '../model/types'
 import {
   DEFAULT_SIDE_INSET,
@@ -28,15 +29,19 @@ import { drawerSection, type SectionKey } from '../model/drawerSection'
 import { RUNNER_PRESETS, applyPreset, matchPreset } from '../model/runners'
 import { LOOKS, decorLook, lookOf, type Look } from '../model/decor'
 import { locale, useT } from '../i18n'
+import { confirmDiscard, setModalDirty } from '../store/modal'
 import { useLibrary } from '../store/library'
 import { extractCabinet } from '../model/cabinetFile'
 import { readCabinetFile, saveCabinetFile } from '../io/files'
+
+const FOCUSABLE = 'button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea, [tabindex]:not([tabindex="-1"])'
 
 function Modal({
   title,
   children,
   onClose,
   wide = false,
+  live = false,
   className,
 }: {
   title: string
@@ -44,16 +49,71 @@ function Modal({
   onClose: () => void
   /** Room for wider tables. */
   wide?: boolean
+  /** Changes apply right away (nothing to lose on closing, Enter doesn't close it). */
+  live?: boolean
   className?: string
 }) {
   const t = useT().common
+  const ref = useRef<HTMLDivElement>(null)
+  const requestClose = () => confirmDiscard() && onClose()
+
+  useEffect(() => {
+    setModalDirty(false)
+    const before = document.activeElement as HTMLElement | null
+    ref.current?.querySelector<HTMLElement>('input:not([type="checkbox"]), select, button.primary')?.focus()
+    return () => {
+      setModalDirty(false)
+      before?.focus?.()
+    }
+  }, [])
+
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={['modal', wide && 'modal--wide', className].filter(Boolean).join(' ')} role="dialog" aria-label={title}>
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && requestClose()}>
+      <div
+        ref={ref}
+        className={['modal', wide && 'modal--wide', className].filter(Boolean).join(' ')}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onChangeCapture={() => {
+          if (!live) setModalDirty(true)
+        }}
+        onKeyDown={(e) => {
+          const target = e.target as HTMLElement
+          // Tab stays inside the dialog.
+          if (e.key === 'Tab') {
+            const items = [...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
+            const first = items[0]
+            const last = items.at(-1)
+            if (e.shiftKey && document.activeElement === first) {
+              last?.focus()
+              e.preventDefault()
+            } else if (!e.shiftKey && document.activeElement === last) {
+              first?.focus()
+              e.preventDefault()
+            }
+          }
+          // Enter in a field confirms the dialog, like its main button; open suggestion lists keep it.
+          if (
+            e.key === 'Enter' &&
+            !live &&
+            target.tagName === 'INPUT' &&
+            (target as HTMLInputElement).type !== 'checkbox' &&
+            target.getAttribute('aria-expanded') !== 'true'
+          ) {
+            const main = ref.current?.querySelector<HTMLButtonElement>('.modal__actions button.primary:not(:disabled)')
+            if (!main) return
+            e.preventDefault()
+            // Leaving the field commits its value first; the click runs once that has rendered.
+            target.blur()
+            setTimeout(() => main.click())
+          }
+        }}
+      >
         <div className="modal__head">
           <h2>{title}</h2>
-          <button className="icon" onClick={onClose} aria-label={t.close}>
-            ✕
+          <button className="icon" onClick={requestClose} aria-label={t.close}>
+            <X size={16} strokeWidth={1.75} aria-hidden />
           </button>
         </div>
         {children}
@@ -277,7 +337,7 @@ function InsertDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t.titleBetween(a.name, b.name)} onClose={onClose}>
       <div className="form">
-        <div className="segmented">
+        <div className="segmented segmented--wide">
           {kinds.map((k) => (
             <button
               key={k.axis}
@@ -355,7 +415,7 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
   const { common, names, looks, materials: t } = useT()
 
   return (
-    <Modal title={t.title} onClose={onClose} wide>
+    <Modal title={t.title} onClose={onClose} wide live>
       <h3>{t.boards}</h3>
       <table className="table table--edit">
         <thead>
@@ -422,8 +482,10 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
                 <ColorInput value={m.color} onCommit={(color) => store.upsertMaterial({ ...m, color })} />
               </td>
               <td>
-                <button className="small icon" title={common.delete} onClick={() => handleResult(store.deleteMaterial(m.id))}>
-                  ✕
+                <button className="small icon" aria-label={common.delete}
+                  data-tip={common.delete}
+                  data-tip-align="end" onClick={() => handleResult(store.deleteMaterial(m.id))}>
+                  <X size={14} strokeWidth={1.75} aria-hidden />
                 </button>
               </td>
             </tr>
@@ -436,6 +498,7 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
           store.upsertMaterial({ id: newId('m'), name: names.newMaterial, thickness: 18, grain: false, color: '#d8cfc0' })
         }
       >
+        <Plus size={14} strokeWidth={1.75} aria-hidden />
         {t.addMaterial}
       </button>
 
@@ -479,8 +542,10 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
                 <ColorInput value={b.color} onCommit={(color) => store.upsertBand({ ...b, color })} />
               </td>
               <td>
-                <button className="small icon" title={common.delete} onClick={() => store.deleteBand(b.id)}>
-                  ✕
+                <button className="small icon" aria-label={common.delete}
+                  data-tip={common.delete}
+                  data-tip-align="end" onClick={() => store.deleteBand(b.id)}>
+                  <X size={14} strokeWidth={1.75} aria-hidden />
                 </button>
               </td>
             </tr>
@@ -491,6 +556,7 @@ function MaterialsDialog({ onClose }: { onClose: () => void }) {
         className="small"
         onClick={() => store.upsertBand({ id: newId('b'), name: names.newBand, thickness: 1, color: '#888888' })}
       >
+        <Plus size={14} strokeWidth={1.75} aria-hidden />
         {t.addBand}
       </button>
       <p className="hint">{t.hint}</p>
@@ -652,7 +718,7 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
                   </select>
                 </label>
                 {d.runner === 'under' ? (
-                  <label className="field">
+                  <label {...link('sideInset')}>
                     <span title={t.sideInsetTitle}>{t.sideInset}</span>
                     <NumInput
                       value={d.sideInset ?? d.sideClearance + boxThickness}
@@ -661,7 +727,7 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
                     />
                   </label>
                 ) : (
-                  <label className="field">
+                  <label {...link('clearance')}>
                     <span>{t.clearance}</span>
                     <NumInput value={d.sideClearance} min={0} onCommit={(sideClearance) => set({ sideClearance })} />
                   </label>
@@ -832,7 +898,7 @@ function DrawerDialog({ draft, onClose }: { draft: Drawer; onClose: () => void }
               <tbody>
                 {groups.map((g, i) => (
                   <tr key={i}>
-                    <td>{[...new Set(g.names.map((n) => n.slice(n.lastIndexOf(' – ') + 3)))].join(', ')}</td>
+                    <td>{[...new Set(g.names.map((n) => (n.includes(' – ') ? n.slice(n.lastIndexOf(' – ') + 3) : n)))].join(', ')}</td>
                     <td>{g.material.name}</td>
                     <td className="num">{g.count}</td>
                     <td className="num">
@@ -898,7 +964,7 @@ function RoomDialog({ onClose }: { onClose: () => void }) {
     </label>
   )
   return (
-    <Modal title={t.title} onClose={onClose} wide>
+    <Modal title={t.title} onClose={onClose} wide live>
       <div className="form">
         <label className="check">
           <input type="checkbox" checked={room.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
@@ -970,11 +1036,13 @@ function RoomDialog({ onClose }: { onClose: () => void }) {
                     <td>
                       <button
                         className="small icon"
-                        title={common.remove}
+                        aria-label={common.remove}
+                  data-tip={common.remove}
+                  data-tip-align="end"
                         onClick={() => set({ openings: room.openings.filter((x) => x.id !== o.id) })}
                       >
-                        ✕
-                      </button>
+                  <X size={14} strokeWidth={1.75} aria-hidden />
+                </button>
                     </td>
                   </tr>,
                   !room.walls[o.wall] && !problem && (
@@ -1012,7 +1080,8 @@ function RoomDialog({ onClose }: { onClose: () => void }) {
               })
             }
           >
-            {t.addWindow}
+            <Plus size={14} strokeWidth={1.75} aria-hidden />
+        {t.addWindow}
           </button>
           <button
             className="small"
@@ -1033,7 +1102,8 @@ function RoomDialog({ onClose }: { onClose: () => void }) {
               })
             }
           >
-            {t.addDoor}
+            <Plus size={14} strokeWidth={1.75} aria-hidden />
+        {t.addDoor}
           </button>
         </div>
         <p className="hint">{t.hint}</p>
@@ -1063,7 +1133,7 @@ function LibraryDialog({ onClose }: { onClose: () => void }) {
   const cabinet = () => (selected ? extractCabinet(project, selected, name.trim() || undefined) : null)
 
   return (
-    <Modal title={t.title} onClose={onClose} wide>
+    <Modal title={t.title} onClose={onClose} wide live>
       <h3>{t.saveSelected}</h3>
       {current && typeof current === 'object' ? (
         <div className="row library__save">
@@ -1145,11 +1215,13 @@ function LibraryDialog({ onClose }: { onClose: () => void }) {
                     </button>
                     <button
                       className="small icon"
-                      title={common.delete}
+                      aria-label={common.delete}
+                  data-tip={common.delete}
+                  data-tip-align="end"
                       onClick={() => confirm(t.confirmRemove(item.cabinet.name)) && useLibrary.getState().remove(item.id)}
                     >
-                      ✕
-                    </button>
+                  <X size={14} strokeWidth={1.75} aria-hidden />
+                </button>
                   </div>
                 </td>
               </tr>

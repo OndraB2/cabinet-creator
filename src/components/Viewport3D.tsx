@@ -227,6 +227,8 @@ interface LabelSlot {
   position: THREE.Vector3Tuple
   text: string
   kind: 'dim' | 'gap'
+  /** The axis a dimension runs along (its colour, as on the axis tags of the fields). */
+  axis?: 'x' | 'y' | 'z'
   line?: [THREE.Vector3Tuple, THREE.Vector3Tuple]
 }
 
@@ -247,6 +249,7 @@ function measureSlots(project: Project, selection: string[], t: Messages['view']
       position: [p.x, p.y, p.z],
       text: `${isFace.has(a) ? '' : `${t.thicknessShort} `}${fmt(panel.size[a])}`,
       kind: 'dim',
+      axis: a,
     }
   })
   const gaps = clearGaps(project, panel).map((g): LabelSlot => {
@@ -282,14 +285,14 @@ function Measures({ project }: { project: Project }) {
             zIndexRange={[10, 0]}
             style={{ pointerEvents: 'none', display: slot ? undefined : 'none' }}
           >
-            <div className={`dim-label dim-label--${slot?.kind ?? 'dim'}`}>{slot?.text}</div>
+            <div className={`dim-label dim-label--${slot?.kind ?? 'dim'}${slot?.axis ? ` dim-label--${slot.axis}` : ''}`}>{slot?.text}</div>
           </Html>
         )
       })}
       {slots.map(
         (slot, i) =>
           slot.line && (
-            <Line key={i} points={slot.line} color="#d6336c" lineWidth={2} dashed dashSize={10} gapSize={6} />
+            <Line key={i} points={slot.line} color="#5c6470" lineWidth={2} dashed dashSize={10} gapSize={6} />
           ),
       )}
     </>
@@ -442,7 +445,7 @@ function PlacePreview() {
       {hover?.preview.map((p) => (
         <mesh key={p.id} position={[pcenter(p, 'x'), pcenter(p, 'y'), pcenter(p, 'z')]} raycast={() => null}>
           <boxGeometry args={[p.size.x, p.size.y, p.size.z]} />
-          <meshBasicMaterial color="#2f9e44" transparent opacity={0.4} depthWrite={false} />
+          <meshBasicMaterial color="#7c5cff" transparent opacity={0.35} depthWrite={false} />
         </mesh>
       ))}
       <Html position={center} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none', display: hover ? undefined : 'none' }}>
@@ -631,7 +634,7 @@ export function Viewport3D() {
           useUiStore.getState().setSelection([])
         }}
       >
-        <color attach="background" args={['#f4f5f7']} />
+        <color attach="background" args={['#e8eaed']} />
         {view === '3d' ? (
           <PerspectiveCamera makeDefault fov={40} near={10} far={200000} position={[1500, 1200, 2500]} />
         ) : (
@@ -655,8 +658,8 @@ export function Viewport3D() {
           infiniteGrid
           cellSize={100}
           sectionSize={1000}
-          cellColor="#d5d8de"
-          sectionColor="#b3b8c2"
+          cellColor="#cdd1d7"
+          sectionColor="#a9b0ba"
           fadeDistance={30000}
           position={[0, -0.5, 0]}
         />

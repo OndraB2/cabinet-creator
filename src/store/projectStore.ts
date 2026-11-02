@@ -15,7 +15,7 @@ import { insertBetween, type InsertOptions } from '../model/insert'
 import { createCarcass, nextOrigin, type CarcassOptions } from '../model/templates'
 import { centerInRoom, movedProject } from '../model/snapping'
 import { capitalize, renameCabinet } from '../model/names'
-import { tr } from '../i18n'
+import { LANGS, messagesFor, tr, useLang, type Lang } from '../i18n'
 import { duplicatePanels } from '../model/duplicate'
 import { insertCabinet, type CabinetTemplate } from '../model/cabinetFile'
 import { resizeCabinet } from '../model/resize'
@@ -37,6 +37,8 @@ interface ProjectState {
   addCarcass(opts: CarcassOptions): Result
   insertBetween(a: string, b: string, opts: InsertOptions): Result
   updatePanel(id: string, change: (p: Panel) => void): void
+  /** The same change on several panels, as one undo step. */
+  updatePanels(ids: string[], change: (p: Panel) => void): void
   setDimension(id: string, field: 'pos' | 'size', axis: Axis, value: number): void
   resizeCabinet(panelId: string, axis: Axis, size: number): Result
   rotatePanel(id: string, about: Axis): void
@@ -153,6 +155,15 @@ export const useProjectStore = create<ProjectState>()(
         updatePanel(id, change) {
           mapPanels((p) => {
             if (p.id !== id) return p
+            const c = clonePanel(p)
+            change(c)
+            return c
+          })
+        },
+
+        updatePanels(ids, change) {
+          mapPanels((p) => {
+            if (!ids.includes(p.id)) return p
             const c = clonePanel(p)
             change(c)
             return c
@@ -344,3 +355,28 @@ useProjectStore.subscribe((s) => {
     }
   }, 300)
 })
+
+/** Untouched default names (project, default materials and bands) follow the language. */
+function relabelDefaults(fromLang: Lang, lang: Lang) {
+  const from = messagesFor(fromLang).names
+  const to = messagesFor(lang).names
+  const { project } = useProjectStore.getState()
+  const relabel = <T extends Material | EdgeBand>(items: T[], old: Record<string, string>, names: Record<string, string>) =>
+    items.map((x) => (old[x.id] === x.name && names[x.id] ? { ...x, name: names[x.id] } : x))
+  const next = {
+    ...project,
+    name: project.name === from.newProject ? to.newProject : project.name,
+    materials: relabel(project.materials, from.materials, to.materials),
+    bands: relabel(project.bands, from.bands, to.bands),
+  }
+  if (JSON.stringify(next) === JSON.stringify(project)) return
+  // Not an edit of the user's: kept out of undo.
+  const { pause, resume } = useProjectStore.temporal.getState()
+  pause()
+  useProjectStore.setState({ project: next })
+  resume()
+}
+
+// A project saved under another language gets its untouched defaults renamed on load, too.
+for (const other of LANGS) if (other !== useLang.getState().lang) relabelDefaults(other, useLang.getState().lang)
+useLang.subscribe(({ lang }, before) => relabelDefaults(before.lang, lang))

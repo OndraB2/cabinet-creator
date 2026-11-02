@@ -97,13 +97,13 @@ export function DuplicateTool({ project, shown }: { project: Project; shown: Pan
       {preview.map((p) => (
         <mesh key={p.id} position={[pcenter(p, 'x'), pcenter(p, 'y'), pcenter(p, 'z')]} raycast={() => null}>
           <boxGeometry args={[p.size.x, p.size.y, p.size.z]} />
-          <meshBasicMaterial color="#2f9e44" transparent opacity={0.4} depthWrite={false} />
+          <meshBasicMaterial color="#7c5cff" transparent opacity={0.35} depthWrite={false} />
         </mesh>
       ))}
       {base && end && (
         <Line
           points={[tuple(base), tuple(end)]}
-          color={lock ? AXIS_COLOR[lock] : '#2b8a3e'}
+          color={lock ? AXIS_COLOR[lock] : '#6741d9'}
           lineWidth={2}
           dashed
           dashSize={10}

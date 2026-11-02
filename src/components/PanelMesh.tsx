@@ -80,6 +80,8 @@ export function PanelMesh({ panel, material, bands, selected, onClick, onPointer
     const c = new THREE.Color(map ? '#ffffff' : material.color)
     return selected ? c.lerp(new THREE.Color('#4f8cff'), 0.45) : c
   }, [map, material.color, selected])
+  // Selection glows on its own, so a face in shadow (the inside of a side) still reads as selected.
+  const emissive = selected ? '#2b63d6' : '#000000'
 
   return (
     // panelId: the tape measure picks panels with its own raycast
@@ -90,6 +92,8 @@ export function PanelMesh({ panel, material, bands, selected, onClick, onPointer
           key={map ? 'map' : 'plain'}
           map={map}
           color={color}
+          emissive={emissive}
+          emissiveIntensity={0.45}
           roughness={0.85}
           polygonOffset
           polygonOffsetFactor={1}

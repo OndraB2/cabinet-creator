@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
+import { Download, Printer, TriangleAlert } from 'lucide-react'
 import type { EdgeBand } from '../model/types'
 import { buildCutList } from '../model/cutlist'
 import { fmt } from '../model/geometry'
@@ -7,6 +8,7 @@ import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { NumInput } from './NumInput'
 import { locale, useT } from '../i18n'
+import { ic } from './ui'
 
 function BandCell({ band }: { band: EdgeBand | null }) {
   if (!band) return <td className="band band--none">–</td>
@@ -24,6 +26,8 @@ export function CutListView() {
   const { setTab, setSelection } = useUiStore()
   const { common, cutList: t } = useT()
   const list = useMemo(() => buildCutList(project), [project])
+  const missing = useMemo(() => missingCodes(list), [list])
+  const anyway = useRef<HTMLButtonElement>(null)
 
   return (
     <div className="cutlist">
@@ -50,27 +54,41 @@ export function CutListView() {
             />
           </label>
           <button onClick={() => exportCutListCsv(project, list)} disabled={!list.groups.length}>
+            <Download {...ic} />
             {t.downloadCsv}
           </button>
           <button
             onClick={() => {
-              const missing = missingCodes(list)
-              if (missing.length)
-                useUiStore
-                  .getState()
-                  .notify(t.missingCodes(missing.join(', ')), 'info')
-              exportDemosCsv(project, list)
+              // Missing codes: the warning below asks first.
+              if (missing.length) {
+                anyway.current?.scrollIntoView({ block: 'nearest' })
+                anyway.current?.focus()
+              } else exportDemosCsv(project, list)
             }}
             disabled={!list.groups.length}
-            title={t.demosTitle}
+            data-tip={t.demosTitle}
+            data-tip-align="end"
           >
+            {missing.length > 0 ? <TriangleAlert {...ic} className="warn-icon" /> : <Download {...ic} />}
             {t.demos}
           </button>
           <button className="primary" onClick={() => window.print()} disabled={!list.groups.length}>
+            <Printer {...ic} />
             {t.print}
           </button>
         </div>
       </div>
+
+      {missing.length > 0 && list.groups.length > 0 && (
+        <div className="warning no-print" role="status">
+          <TriangleAlert {...ic} />
+          <span>{t.missingCodes(missing.join(', '))}</span>
+          <button onClick={() => useUiStore.getState().openDialog('materials')}>{t.fixCodes}</button>
+          <button ref={anyway} onClick={() => exportDemosCsv(project, list)}>
+            {t.exportAnyway}
+          </button>
+        </div>
+      )}
 
       {list.groups.length === 0 ? (
         <p className="hint">{t.empty}</p>
@@ -140,7 +158,7 @@ export function CutListView() {
 
           <div className="summary">
             <section>
-              <h3>{t.materialsHeading}</h3>
+              <h2>{t.materialsHeading}</h2>
               <table className="table table--compact">
                 <tbody>
                   {list.materialArea.map((m) => (
@@ -155,7 +173,7 @@ export function CutListView() {
             </section>
             {list.bandLength.length > 0 && (
               <section>
-                <h3>{t.bandsHeading}</h3>
+                <h2>{t.bandsHeading}</h2>
                 <table className="table table--compact">
                   <tbody>
                     {list.bandLength.map((b) => (

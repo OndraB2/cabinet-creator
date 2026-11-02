@@ -100,3 +100,13 @@ export function renameCabinet(project: Project, panelId: string, prefix: string)
     drawers: project.drawers.map((d) => (drawerIds.has(d.id) ? { ...d, name: rename(d.name) } : d)),
   }
 }
+
+/** The drawer stack or doors whose parts are exactly the selection. */
+export function selectedUnit(project: Project, selection: string[]) {
+  if (!selection.length) return null
+  const first = project.panels.find((p) => p.id === selection[0])
+  const drawer = first?.drawerId ? project.drawers.find((d) => d.id === first.drawerId) : undefined
+  if (!drawer) return null
+  const parts = project.panels.filter((p) => p.drawerId === drawer.id)
+  return parts.length === selection.length && parts.every((p) => selection.includes(p.id)) ? drawer : null
+}

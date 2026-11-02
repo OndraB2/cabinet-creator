@@ -6,7 +6,9 @@ import { cutPart } from '../model/cutlist'
 import { fmt, materialOf } from '../model/geometry'
 import { solve } from '../model/joints'
 import { drawerPartName, groupParts, shortName } from '../model/groups'
+import { ChevronDown, ChevronRight, Eye, EyeOff } from 'lucide-react'
 import { useT } from '../i18n'
+import { ic } from './ui'
 
 const additive = (e: MouseEvent) => e.shiftKey || e.ctrlKey || e.metaKey
 
@@ -43,11 +45,7 @@ function EyeToggle({ ids, label }: { ids: string[]; label: string }) {
       aria-label={allHidden ? t.show(label) : t.hide(label)}
       aria-pressed={allHidden}
     >
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
-        <circle cx="12" cy="12" r="3" />
-        {allHidden && <path d="M3 3l18 18" />}
-      </svg>
+      {allHidden ? <EyeOff {...ic} size={15} /> : <Eye {...ic} size={15} />}
     </button>
   )
 }
@@ -112,7 +110,7 @@ function GroupRow({
   return (
     <li ref={ref} className={`group-row group-row--${depth}`}>
       <button className="group-row__caret" onClick={onToggle} aria-expanded={open} aria-label={open ? t.collapse : t.expand}>
-        {open ? '▾' : '▸'}
+        {open ? <ChevronDown {...ic} size={14} /> : <ChevronRight {...ic} size={14} />}
       </button>
       <button
         className={all ? 'group-row__label group-row__label--selected' : 'group-row__label'}

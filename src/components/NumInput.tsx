@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { evalExpr } from '../model/expr'
 import { fmt } from '../model/geometry'
+import type { Axis } from '../model/types'
 
 interface Props {
   value: number
@@ -9,10 +10,14 @@ interface Props {
   min?: number
   title?: string
   suffix?: string
+  /** Tags the field with its axis, in the colour of that axis in the 3D view. */
+  axis?: Axis
+  /** Accessible name when no visible label wraps the field. */
+  label?: string
 }
 
 /** Number field that accepts arithmetic ("600-2*18") and commits on Enter or blur. */
-export function NumInput({ value, onCommit, disabled, min, title, suffix = 'mm' }: Props) {
+export function NumInput({ value, onCommit, disabled, min, title, suffix = 'mm', axis, label }: Props) {
   const [text, setText] = useState(fmt(value))
   const [invalid, setInvalid] = useState(false)
   const [shown, setShown] = useState(value)
@@ -38,7 +43,14 @@ export function NumInput({ value, onCommit, disabled, min, title, suffix = 'mm' 
 
   return (
     <span className={`num-input${invalid ? ' num-input--invalid' : ''}`} title={title}>
+      {axis && (
+        <span className={`num-input__axis num-input__axis--${axis}`} aria-hidden>
+          {axis.toUpperCase()}
+        </span>
+      )}
       <input
+        aria-label={label}
+        aria-invalid={invalid || undefined}
         value={text}
         disabled={disabled}
         inputMode="decimal"

@@ -1,240 +1,332 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStore } from 'zustand'
+import { ChevronDown, FilePlus2, FolderOpen, House, Layers, Library, Redo2, Ruler, Save, Undo2 } from 'lucide-react'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
-import { copySelection, handleResult, startPaste, toggleDuplicate, toggleMove } from '../store/actions'
+import { handleResult } from '../store/actions'
 import { DEFAULT_ROOM } from '../model/defaults'
 import { readProjectFile, saveProjectFile } from '../io/files'
 import { LANGS, setLang, useLang, useT } from '../i18n'
+import {
+  CarcassIcon,
+  DoorsIcon,
+  DrawersIcon,
+  FrontalIcon,
+  HorizontalIcon,
+  PartitionIcon,
+  ShelfIcon,
+  SideIcon,
+} from './icons'
+import { ic, tip } from './ui'
 
-/** All panels connected to the selection through joints. */
-function connectedTo(ids: string[]): string[] {
-  const { joints } = useProjectStore.getState().project
-  const seen = new Set(ids)
-  const stack = [...ids]
-  while (stack.length) {
-    const id = stack.pop()!
-    for (const j of joints) {
-      for (const [a, b] of [
-        [j.over, j.butt],
-        [j.butt, j.over],
-      ]) {
-        if (a === id && !seen.has(b)) {
-          seen.add(b)
-          stack.push(b)
-        }
-      }
+function Tool({
+  icon,
+  label,
+  tooltip,
+  onClick,
+  pressed,
+  primary,
+  secondary,
+  align,
+}: {
+  icon: ReactNode
+  label: string
+  tooltip: string
+  onClick: () => void
+  pressed?: boolean
+  primary?: boolean
+  /** Goes icon-only first when the bar gets narrow. */
+  secondary?: boolean
+  align?: 'start' | 'end'
+}) {
+  return (
+    <button
+      className={['tool', secondary && 'tool--secondary', primary && 'primary'].filter(Boolean).join(' ')}
+      onClick={onClick}
+      aria-pressed={pressed}
+      aria-label={label}
+      data-tip={tooltip}
+      data-tip-align={align}
+    >
+      {icon}
+      <span className="tool__text">{label}</span>
+    </button>
+  )
+}
+
+/** New, open, save and the language, in one menu: used rarely, so out of the way. */
+function FileMenu({ onOpen }: { onOpen: () => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const project = useProjectStore((s) => s.project)
+  const lang = useLang((s) => s.lang)
+  const { lang: langT, toolbar: t } = useT()
+
+  useEffect(() => {
+    if (!open) return
+    ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
+    const away = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
     }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open])
+
+  const run = (fn: () => void) => () => {
+    setOpen(false)
+    fn()
   }
-  return [...seen]
+
+  return (
+    <div
+      className="menu"
+      ref={ref}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          setOpen(false)
+          ref.current?.querySelector<HTMLButtonElement>('button')?.focus()
+        }
+        if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          const items = [...(ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])]
+          const i = items.indexOf(document.activeElement as HTMLButtonElement)
+          items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+          e.preventDefault()
+        }
+      }}
+    >
+      <button className="tool" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <FolderOpen {...ic} />
+        <span className="tool__text">{t.file}</span>
+        <ChevronDown {...ic} size={14} />
+      </button>
+      {open && (
+        <ul className="menu__list" role="menu" aria-label={t.file}>
+          <li role="none">
+            <button
+              role="menuitem"
+              onClick={run(() => {
+                if (project.panels.length && !confirm(t.confirmNew)) return
+                useProjectStore.getState().newProject()
+                useUiStore.getState().setSelection([])
+                useUiStore.getState().fit()
+              })}
+            >
+              <FilePlus2 {...ic} />
+              {t.new}
+            </button>
+          </li>
+          <li role="none">
+            <button role="menuitem" onClick={run(onOpen)}>
+              <FolderOpen {...ic} />
+              {t.open}
+            </button>
+          </li>
+          <li role="none">
+            <button role="menuitem" onClick={run(() => saveProjectFile(project))}>
+              <Save {...ic} />
+              {t.save}
+              <kbd>Ctrl+S</kbd>
+            </button>
+          </li>
+          <li role="separator" className="menu__sep" />
+          <li role="none" className="menu__row">
+            {langT.title}
+            <span className="segmented" role="group" aria-label={langT.title}>
+              {LANGS.map((l) => (
+                <button key={l} className="small" aria-pressed={lang === l} onClick={() => setLang(l)}>
+                  {langT[l]}
+                </button>
+              ))}
+            </span>
+          </li>
+        </ul>
+      )}
+    </div>
+  )
 }
 
 export function Toolbar() {
   const project = useProjectStore((s) => s.project)
   const store = useProjectStore.getState()
-  const { selection, tab, setTab, openDialog, setSelection, notify, fit, placing, setPlacing, clipboard, measuring, setMeasuring } =
-    useUiStore()
+  const { tab, setTab, openDialog, setSelection, notify, fit, placing, setPlacing, measuring, setMeasuring } = useUiStore()
   const canUndo = useStore(useProjectStore.temporal, (s) => s.pastStates.length > 0)
   const canRedo = useStore(useProjectStore.temporal, (s) => s.futureStates.length > 0)
   const fileRef = useRef<HTMLInputElement>(null)
-  const lang = useLang((s) => s.lang)
-  const tool = useUiStore((s) => s.duplicating?.mode)
-  const { lang: langT, common, errors, toolbar: t } = useT()
-
-  const any = selection.length > 0
+  const { errors, toolbar: t } = useT()
+  const place = (kind: 'shelf' | 'partition' | 'drawer' | 'doors') => () => setPlacing(placing === kind ? null : kind)
 
   return (
     <header className="toolbar">
-      <div className="toolbar__row">
-        <div className="toolbar__brand">
-          <span className="logo" aria-hidden>
-            ▦
-          </span>
-          <input
-            className="project-name"
-            value={project.name}
-            onChange={(e) => store.rename(e.target.value)}
-            aria-label={t.projectName}
-          />
-        </div>
-
-        <div className="tabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'design'} onClick={() => setTab('design')}>
-            {t.design}
-          </button>
-          <button role="tab" aria-selected={tab === 'cutlist'} onClick={() => setTab('cutlist')}>
-            {t.cutList}
-          </button>
-        </div>
-
-        <div className="toolbar__group toolbar__group--end">
-          <button disabled={!canUndo} onClick={() => useProjectStore.temporal.getState().undo()} title={t.undo}>
-            ↶
-          </button>
-          <button disabled={!canRedo} onClick={() => useProjectStore.temporal.getState().redo()} title={t.redo}>
-            ↷
-          </button>
-          <button
-            onClick={() => {
-              // First time: create the room right away, so it shows while the dialog is open.
-              if (!project.room) {
-                store.setRoom({ ...DEFAULT_ROOM, enabled: true })
-                fit()
-              }
-              openDialog('room')
-            }}
-            aria-pressed={!!project.room?.enabled}
-          >
-            {t.room}
-          </button>
-          <button onClick={() => openDialog('materials')}>{t.materials}</button>
-          <button
-            onClick={() => {
-              if (project.panels.length && !confirm(t.confirmNew)) return
-              store.newProject()
-              setSelection([])
-              fit()
-            }}
-          >
-            {t.new}
-          </button>
-          <button onClick={() => fileRef.current?.click()}>{t.open}</button>
-          <button onClick={() => saveProjectFile(project)}>{t.save}</button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".json,application/json"
-            hidden
-            onChange={async (e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (!file) return
-              try {
-                store.load(await readProjectFile(file))
-                setSelection([])
-                fit()
-              } catch (err) {
-                notify(err instanceof Error ? err.message : errors.cannotRead)
-              }
-            }}
-          />
-          <span className="segmented" role="group" aria-label={langT.title} title={langT.title}>
-            {LANGS.map((l) => (
-              <button key={l} aria-pressed={lang === l} onClick={() => setLang(l)}>
-                {langT[l]}
-              </button>
-            ))}
-          </span>
-        </div>
+      <div className="toolbar__brand">
+        <span className="logo" aria-hidden>
+          <CarcassIcon />
+        </span>
+        <input
+          className="project-name"
+          value={project.name}
+          onChange={(e) => store.rename(e.target.value)}
+          aria-label={t.projectName}
+        />
       </div>
+
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'design'} onClick={() => setTab('design')}>
+          {t.design}
+        </button>
+        <button role="tab" aria-selected={tab === 'cutlist'} onClick={() => setTab('cutlist')}>
+          {t.cutList}
+        </button>
+      </div>
+
       {tab === 'design' && (
-        <div className="toolbar__row toolbar__row--tools">
-          <div className="toolbar__group">
-            <span className="toolbar__label">{t.add}</span>
-            <button onClick={() => handleResult(store.addPanel('side'))} title={t.sideTitle}>
-              {t.side}
-            </button>
-            <button onClick={() => handleResult(store.addPanel('horizontal'))} title={t.horizontalTitle}>
-              {t.horizontal}
-            </button>
-            <button onClick={() => handleResult(store.addPanel('back'))} title={t.frontalTitle}>
-              {t.frontal}
-            </button>
-            <button className="primary" onClick={() => openDialog('carcass')}>
-              {t.carcass}
-            </button>
+        <div className="toolbar__tools" role="toolbar" aria-label={t.tools}>
+          <div className="toolbar__group" role="group" aria-label={t.add}>
+            <span className="toolbar__label" aria-hidden>
+              {t.add}
+            </span>
+            <Tool
+              icon={<SideIcon />}
+              label={t.side}
+              tooltip={tip(t.side, undefined, t.sideTitle)}
+              onClick={() => handleResult(store.addPanel('side'))}
+            />
+            <Tool
+              icon={<HorizontalIcon />}
+              label={t.horizontal}
+              tooltip={tip(t.horizontal, undefined, t.horizontalTitle)}
+              onClick={() => handleResult(store.addPanel('horizontal'))}
+            />
+            <Tool
+              icon={<FrontalIcon />}
+              label={t.frontal}
+              tooltip={tip(t.frontal, undefined, t.frontalTitle)}
+              onClick={() => handleResult(store.addPanel('back'))}
+            />
+            <Tool
+              icon={<CarcassIcon />}
+              label={t.carcass}
+              tooltip={tip(t.carcass, 'K', t.carcassTitle)}
+              primary={project.panels.length === 0}
+              onClick={() => openDialog('carcass')}
+            />
+          </div>
+
+          <div className="toolbar__group" role="group" aria-label={t.inside}>
+            <span className="toolbar__label" aria-hidden>
+              {t.inside}
+            </span>
+            <Tool
+              icon={<ShelfIcon />}
+              label={t.shelf}
+              tooltip={tip(t.shelf, 'P', t.shelfTitle)}
+              pressed={placing === 'shelf'}
+              onClick={place('shelf')}
+            />
+            <Tool
+              icon={<PartitionIcon />}
+              label={t.partition}
+              tooltip={tip(t.partition, 'R', t.partitionTitle)}
+              pressed={placing === 'partition'}
+              onClick={place('partition')}
+            />
+            <Tool
+              icon={<DrawersIcon />}
+              label={t.drawers}
+              tooltip={tip(t.drawers, 'S', t.drawersTitle)}
+              pressed={placing === 'drawer'}
+              onClick={place('drawer')}
+            />
+            <Tool
+              icon={<DoorsIcon />}
+              label={t.doors}
+              tooltip={tip(t.doors, 'D', t.doorsTitle)}
+              pressed={placing === 'doors'}
+              onClick={place('doors')}
+            />
           </div>
 
           <div className="toolbar__group">
-            <span className="toolbar__label">{t.inside}</span>
-            <button
-              aria-pressed={placing === 'shelf'}
-              onClick={() => setPlacing(placing === 'shelf' ? null : 'shelf')}
-              title={t.shelfTitle}
-            >
-              {t.shelf}
-            </button>
-            <button
-              aria-pressed={placing === 'partition'}
-              onClick={() => setPlacing(placing === 'partition' ? null : 'partition')}
-              title={t.partitionTitle}
-            >
-              {t.partition}
-            </button>
-            <button
-              aria-pressed={placing === 'drawer'}
-              onClick={() => setPlacing(placing === 'drawer' ? null : 'drawer')}
-              title={t.drawersTitle}
-            >
-              {t.drawers}
-            </button>
-            <button
-              aria-pressed={placing === 'doors'}
-              onClick={() => setPlacing(placing === 'doors' ? null : 'doors')}
-              title={t.doorsTitle}
-            >
-              {t.doors}
-            </button>
-          </div>
-
-          <div className="toolbar__group">
-            <button onClick={() => openDialog('library')} title={t.libraryTitle}>
-              {t.library}
-            </button>
-            <button
-              aria-pressed={measuring}
+            <Tool
+              icon={<Library {...ic} />}
+              label={t.library}
+              tooltip={tip(t.library, 'L', t.libraryTitle)}
+              secondary
+              onClick={() => openDialog('library')}
+            />
+            <Tool
+              icon={<Ruler {...ic} />}
+              label={t.measure}
+              tooltip={tip(t.measure, 'M', t.measureTitle)}
+              secondary
+              pressed={measuring}
               onClick={() => setMeasuring(!measuring)}
-              title={t.measureTitle}
-            >
-              {t.measure}
-            </button>
-          </div>
-
-          <div className="toolbar__group">
-            <button
-              disabled={!any}
-              onClick={copySelection}
-              title={t.copyTitle}
-            >
-              {t.copy}
-            </button>
-            <button
-              disabled={!clipboard}
-              aria-pressed={placing === 'paste'}
-              onClick={() => (placing === 'paste' ? setPlacing(null) : startPaste())}
-              title={t.pasteTitle}
-            >
-              {t.paste}{clipboard ? ` (${clipboard.length})` : ''}
-            </button>
-            <button disabled={!any && tool !== 'move'} aria-pressed={tool === 'move'} onClick={toggleMove} title={t.moveTitle}>
-              {t.move}
-            </button>
-            <button disabled={!any && tool !== 'copy'} aria-pressed={tool === 'copy'} onClick={toggleDuplicate} title={t.duplicateTitle}>
-              {t.duplicate}
-            </button>
-            <button disabled={!any} onClick={() => setSelection(connectedTo(selection))} title={t.selectJoinedTitle}>
-              {t.selectJoined}
-            </button>
-            <button
-              disabled={!any || !project.room?.enabled}
-              onClick={() => handleResult(store.centerInRoom(selection))}
-              title={project.room?.enabled ? t.centerInRoomTitle : t.centerNeedsRoom}
-            >
-              {t.centerInRoom}
-            </button>
-            <button
-              disabled={!any}
-              className="danger"
-              onClick={() => {
-                store.deletePanels(selection)
-                setSelection([])
-              }}
-            >
-              {common.delete}
-            </button>
+            />
           </div>
         </div>
       )}
+
+      <div className="toolbar__group toolbar__group--end">
+        <button
+          className="icon"
+          disabled={!canUndo}
+          onClick={() => useProjectStore.temporal.getState().undo()}
+          aria-label={t.undo}
+          data-tip={t.undo}
+        >
+          <Undo2 {...ic} />
+        </button>
+        <button
+          className="icon"
+          disabled={!canRedo}
+          onClick={() => useProjectStore.temporal.getState().redo()}
+          aria-label={t.redo}
+          data-tip={t.redo}
+        >
+          <Redo2 {...ic} />
+        </button>
+        <Tool
+          icon={<House {...ic} />}
+          label={t.room}
+          tooltip={tip(t.room, undefined, t.roomTitle)}
+          secondary
+          pressed={!!project.room?.enabled}
+          onClick={() => {
+            // First time: create the room right away, so it shows while the dialog is open.
+            if (!project.room) {
+              store.setRoom({ ...DEFAULT_ROOM, enabled: true })
+              fit()
+            }
+            openDialog('room')
+          }}
+        />
+        <Tool
+          icon={<Layers {...ic} />}
+          label={t.materials}
+          tooltip={tip(t.materials, undefined, t.materialsTitle)}
+          secondary
+          align="end"
+          onClick={() => openDialog('materials')}
+        />
+        <FileMenu onOpen={() => fileRef.current?.click()} />
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={async (e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (!file) return
+            try {
+              store.load(await readProjectFile(file))
+              setSelection([])
+              fit()
+            } catch (err) {
+              notify(err instanceof Error ? err.message : errors.cannotRead)
+            }
+          }}
+        />
+      </div>
     </header>
   )
 }

@@ -1,22 +1,27 @@
 import { useEffect, useMemo } from 'react'
+import { CircleAlert, CircleCheck, Maximize2, TriangleAlert } from 'lucide-react'
 import { Toolbar } from './components/Toolbar'
+import { SelectionBar } from './components/SelectionBar'
+import { ic, tip } from './components/ui'
 import { PartsList } from './components/PartsList'
 import { PropertiesPanel } from './components/PropertiesPanel'
 import { Viewport3D } from './components/Viewport3D'
 import { ViewportBoundary } from './components/ViewportBoundary'
 import { CutListView } from './components/CutListView'
 import { Dialogs } from './components/Dialogs'
+import { confirmDiscard } from './store/modal'
 import { useProjectStore } from './store/projectStore'
 import { useUiStore, type ViewPreset } from './store/uiStore'
 import { copySelection, startPaste, toggleDuplicate, toggleMove } from './store/actions'
 import { NumInput } from './components/NumInput'
 import { allUnits, unitOf } from './model/drawers'
-import { AXIS_COLOR } from './model/measure'
 import { fmt } from './model/geometry'
 import type { Axis } from './model/types'
+import { saveProjectFile } from './io/files'
 import { useT } from './i18n'
 
 const VIEWS: ViewPreset[] = ['3d', 'front', 'side', 'top']
+const PLACE_KEYS = { p: 'shelf', r: 'partition', s: 'drawer', d: 'doors' } as const
 
 /** Open/close the selected drawers and doors, or all of them when none is selected. */
 function toggleOpenSelection() {
@@ -38,33 +43,40 @@ function ViewButtons() {
   const showBands = useUiStore((s) => s.showBands)
   const t = useT().view
   return (
-    <div className="view-buttons">
-      {VIEWS.map((v) => (
-        <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>
+    <div className="view-buttons" role="toolbar" aria-label={t.views}>
+      {VIEWS.map((v, i) => (
+        <button
+          key={v}
+          aria-pressed={view === v}
+          onClick={() => setView(v)}
+          data-tip={tip(v === '3d' ? '3D' : t[v], String(i + 1))}
+          data-tip-align={i === 0 ? 'start' : undefined}
+        >
           {v === '3d' ? '3D' : t[v]}
         </button>
       ))}
-      <button onClick={fit} title={t.fitTitle}>
-        ⤢
+      <button className="icon" onClick={fit} aria-label={t.fitTitle} data-tip={tip(t.fitTitle, 'F')}>
+        <Maximize2 {...ic} />
       </button>
+      <span className="view-buttons__sep" aria-hidden />
       <button
         aria-pressed={textures}
         onClick={() => useUiStore.getState().setTextures(!textures)}
-        title={t.texturesTitle}
+        data-tip={t.texturesTitle}
       >
         {t.textures}
       </button>
       <button
         aria-pressed={showBands}
         onClick={() => useUiStore.getState().setShowBands(!showBands)}
-        title={t.bandsTitle}
+        data-tip={t.bandsTitle}
       >
         {t.bands}
       </button>
       {units.length > 0 && (
         <button
           onClick={() => useUiStore.getState().toggleOpen(anyOpen ? units.filter((u) => opened.includes(u)) : units)}
-          title={t.openAllTitle}
+          data-tip={t.openAllTitle}
         >
           {anyOpen ? t.closeAll : t.openAll}
         </button>
@@ -88,7 +100,7 @@ function MeasureBar() {
         {last && (
           <>
             {' '}
-            · {t.last} <strong style={{ color: AXIS_COLOR[last.axis] }}>{fmt(Math.abs(last.to[last.axis] - last.from[last.axis]))} mm</strong>
+            · {t.last} <strong className={`axis-${last.axis}`}>{fmt(Math.abs(last.to[last.axis] - last.from[last.axis]))} mm</strong>
           </>
         )}
         <span className="muted"> · {t.freeHint}</span>
@@ -98,7 +110,7 @@ function MeasureBar() {
           {t.auto}
         </button>
         {(['x', 'y', 'z'] as Axis[]).map((a) => (
-          <button key={a} aria-pressed={lock === a} onClick={() => ui.setMeasureLock(lock === a ? null : a)} style={{ color: AXIS_COLOR[a] }}>
+          <button key={a} aria-pressed={lock === a} onClick={() => ui.setMeasureLock(lock === a ? null : a)} className={`axis-${a}`}>
             {a.toUpperCase()}
           </button>
         ))}
@@ -139,7 +151,7 @@ function DuplicateBar() {
           {t.free}
         </button>
         {(['x', 'y', 'z'] as Axis[]).map((a) => (
-          <button key={a} aria-pressed={lock === a} onClick={() => ui.setMeasureLock(lock === a ? null : a)} style={{ color: AXIS_COLOR[a] }}>
+          <button key={a} aria-pressed={lock === a} onClick={() => ui.setMeasureLock(lock === a ? null : a)} className={`axis-${a}`}>
             {a.toUpperCase()}
           </button>
         ))}
@@ -227,16 +239,25 @@ function PlaceBar() {
   )
 }
 
+const TOAST_ICONS = { info: CircleCheck, warn: TriangleAlert, error: CircleAlert }
+
+/** Info and errors go away by themselves; a warning stays until clicked away. */
 function Toast() {
   const toast = useUiStore((s) => s.toast)
   useEffect(() => {
-    if (!toast) return
+    if (!toast || toast.kind === 'warn') return
     const t = setTimeout(() => useUiStore.setState({ toast: null }), 4500)
     return () => clearTimeout(t)
   }, [toast])
   if (!toast) return null
+  const Icon = TOAST_ICONS[toast.kind]
   return (
-    <div className={`toast toast--${toast.kind}`} role="status" onClick={() => useUiStore.setState({ toast: null })}>
+    <div
+      className={`toast toast--${toast.kind}`}
+      role={toast.kind === 'info' ? 'status' : 'alert'}
+      onClick={() => useUiStore.setState({ toast: null })}
+    >
+      <Icon {...ic} />
       {toast.text}
     </div>
   )
@@ -263,13 +284,23 @@ function useShortcuts() {
       if (e.key === 'Escape') {
         // …except in an open suggestion list, where it only closes the list
         if (target?.getAttribute('aria-expanded') === 'true') return
+        // …and in a menu, which closes itself
+        if (target?.closest?.('.menu')) return
         if (typing) (target as HTMLElement).blur()
+        if (ui.dialog && !confirmDiscard()) {
+          e.preventDefault()
+          return
+        }
         if (ui.dialog === 'drawer') ui.editDrawer(null)
         else if (ui.dialog) ui.openDialog(null)
         else if (ui.duplicating) ui.setDuplicating(null)
         else if (ui.measuring) ui.setMeasuring(false)
         else if (ui.placing) ui.setPlacing(null)
-        else if (!typing) ui.setSelection([])
+        else if (!typing) {
+          ui.setSelection([])
+          // a list row keeps focus after a click; drop it so nothing looks selected any more
+          if (target?.closest?.('.sidebar')) target.blur()
+        }
         e.preventDefault()
         return
       }
@@ -280,7 +311,8 @@ function useShortcuts() {
       const key = letterOf(e)
       const { selection, setSelection } = ui
       const temporal = useProjectStore.temporal.getState()
-      if (ctrl && key === 'z' && !e.shiftKey) temporal.undo()
+      if (ctrl && key === 's') saveProjectFile(useProjectStore.getState().project)
+      else if (ctrl && key === 'z' && !e.shiftKey) temporal.undo()
       else if (ctrl && (key === 'y' || (key === 'z' && e.shiftKey))) temporal.redo()
       else if (ctrl && key === 'c' && selection.length) copySelection()
       else if (ctrl && key === 'v') startPaste()
@@ -290,11 +322,19 @@ function useShortcuts() {
         useProjectStore.getState().deletePanels(selection)
         setSelection([])
       } else if (key === 'm' && !ctrl) ui.setMeasuring(!ui.measuring)
+      else if (key === 'k' && !ctrl) ui.openDialog('carcass')
+      else if (key === 'l' && !ctrl) ui.openDialog('library')
+      else if (key === 'f' && !ctrl) ui.fit()
+      else if (/^Digit[1-4]$/.test(e.code) && !ctrl) ui.setView(VIEWS[Number(e.code.slice(5)) - 1])
+      else if (key in PLACE_KEYS && !ctrl && !(ui.measuring || ui.duplicating)) {
+        const kind = PLACE_KEYS[key as keyof typeof PLACE_KEYS]
+        ui.setPlacing(ui.placing === kind ? null : kind)
+      }
       else if ((key === 'x' || key === 'y' || key === 'z') && !ctrl && (ui.measuring || ui.duplicating))
         ui.setMeasureLock(ui.measureLock === key ? null : key)
       else if (key === 'o' && !ctrl) toggleOpenSelection()
-      else if (key === 'h' && !ctrl && selection.length) ui.setHidden(selection, true)
       else if (key === 'h' && !ctrl && e.shiftKey) ui.showAll()
+      else if (key === 'h' && !ctrl && selection.length) ui.setHidden(selection, true)
       else return
       e.preventDefault()
     }
@@ -319,6 +359,7 @@ export default function App() {
               <Viewport3D />
             </ViewportBoundary>
             <ViewButtons />
+            <SelectionBar />
             <PlaceBar />
             <MeasureBar />
             <DuplicateBar />
@@ -326,7 +367,7 @@ export default function App() {
           <PropertiesPanel />
         </main>
       ) : (
-        <main className="workspace workspace--single">
+        <main className="workspace workspace--single theme-light">
           <CutListView />
         </main>
       )}

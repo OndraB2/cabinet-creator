@@ -26,6 +26,9 @@ export const useLang = create<{ lang: Lang }>()(() => ({ lang: initialLang() }))
 
 export const setLang = (lang: Lang) => useLang.setState({ lang })
 
+/** Texts in the given language. */
+export const messagesFor = (lang: Lang): Messages => MESSAGES[lang]
+
 /** Texts in the current language, for code outside components (model, actions). */
 export const tr = (): Messages => MESSAGES[useLang.getState().lang]
 

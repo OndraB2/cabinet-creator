@@ -1,18 +1,23 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Axis, Drawer, Face, Panel, Project } from '../model/types'
 import { AXES, faceAxes, fmt, materialOf } from '../model/geometry'
-import { cutPart } from '../model/cutlist'
+import { buildCutList, cutPart } from '../model/cutlist'
 import { jointBetween } from '../model/joints'
 import { unitOf } from '../model/drawers'
 import { handleResult } from '../store/actions'
-import { cabinetOf, cabinetPrefix, wholeCabinet } from '../model/names'
+import { cabinetOf, cabinetPrefix, selectedUnit, wholeCabinet } from '../model/names'
 import { groupParts } from '../model/groups'
 import { cabinetSize } from '../model/resize'
 import { useProjectStore } from '../store/projectStore'
 import { useUiStore } from '../store/uiStore'
 import { NumInput } from './NumInput'
 import { Rich } from './Rich'
-import { useT } from '../i18n'
+import { ChevronRight, X } from 'lucide-react'
+import { locale, useT } from '../i18n'
+import { ic } from './ui'
+
+const AXIS_NAME = { x: 'width', y: 'height', z: 'depth' } as const
+const MIXED = '__mixed'
 
 /** Which ends of each axis are held by joints. */
 function heldEnds(project: Project, id: string, axis: Axis) {
@@ -49,7 +54,7 @@ function CabinetName({ panel, project }: { panel: Panel; project: Project }) {
 
 /** Outer width, height and depth of the whole cabinet the panel belongs to. */
 function CabinetSize({ panelId, project }: { panelId: string; project: Project }) {
-  const t = useT().props
+  const { common, props: t } = useT()
   const size = cabinetSize(project, panelId)
   if (!size) return null
   return (
@@ -58,8 +63,9 @@ function CabinetSize({ panelId, project }: { panelId: string; project: Project }
       <div className="cabinet-size">
         {AXES.map((a) => (
           <label key={a} className="field field--compact">
-            <span>{t.dim[a]}</span>
+            <span>{common[AXIS_NAME[a]]}</span>
             <NumInput
+              axis={a}
               value={Math.round(size[a] * 10) / 10}
               min={1}
               onCommit={(v) => handleResult(useProjectStore.getState().resizeCabinet(panelId, a, v))}
@@ -76,13 +82,13 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
   const store = useProjectStore.getState()
   const material = materialOf(project, panel)
   const part = cutPart(project, panel)
-  const faces = faceAxes(panel).flatMap((a) => [`${a}-`, `${a}+`] as Face[])
   const joints = project.joints.filter((j) => j.butt === panel.id || j.over === panel.id)
   const nameOf = (id: string) => project.panels.find((p) => p.id === id)?.name ?? '?'
   const { common, props: t } = useT()
 
   return (
     <div className="props">
+      <h2 className="props__title">{panel.name}</h2>
       <label className="field">
         <span>{common.name}</span>
         <input value={panel.name} onChange={(e) => store.updatePanel(panel.id, (p) => (p.name = e.target.value))} />
@@ -133,10 +139,12 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
           const isThickness = a === panel.thicknessAxis
           return [
             <span key={`${a}l`} className="dims__label">
-              {t.dim[a]}
+              {common[AXIS_NAME[a]]}
             </span>,
             <NumInput
               key={`${a}s`}
+              axis={a}
+              label={`${t.dim[a]} – ${t.size}`}
               value={panel.size[a]}
               min={1}
               disabled={isThickness || (held.min && held.max)}
@@ -149,7 +157,13 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
               }
               onCommit={(v) => store.setDimension(panel.id, 'size', a, v)}
             />,
-            <NumInput key={`${a}p`} value={panel.pos[a]} onCommit={(v) => store.setDimension(panel.id, 'pos', a, v)} />,
+            <NumInput
+              key={`${a}p`}
+              axis={a}
+              label={`${t.dim[a]} – ${t.position}`}
+              value={panel.pos[a]}
+              onCommit={(v) => store.setDimension(panel.id, 'pos', a, v)}
+            />,
           ]
         })}
       </div>
@@ -188,29 +202,7 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
       )}
 
       <h3>{t.edges}</h3>
-      <div className="edges">
-        {faces.map((f) => (
-          <label key={f} className="field field--compact">
-            <span>{t.face[f]}</span>
-            <select
-              value={panel.edges[f] ?? ''}
-              onChange={(e) =>
-                store.updatePanel(panel.id, (p) => {
-                  if (e.target.value) p.edges[f] = e.target.value
-                  else delete p.edges[f]
-                })
-              }
-            >
-              <option value="">{common.noBand}</option>
-              {project.bands.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-      </div>
+      <EdgesEditor panels={[panel]} project={project} />
 
       <h3>{t.joints}</h3>
       {joints.length === 0 && <p className="hint">{t.noJoints}</p>}
@@ -236,8 +228,8 @@ function PanelProperties({ panel, project }: { panel: Panel; project: Project })
                 onCommit={(v) => store.updateJoint(j.id, { offset: v })}
               />
             )}
-            <button className="small icon" title={t.removeJoint} onClick={() => store.deleteJoint(j.id)}>
-              ✕
+            <button className="small icon" aria-label={t.removeJoint} data-tip={t.removeJoint} data-tip-align="end" onClick={() => store.deleteJoint(j.id)}>
+              <X {...ic} size={14} />
             </button>
           </li>
         ))}
@@ -255,9 +247,9 @@ function CabinetProperties({ carcass, project }: { carcass: Panel[]; project: Pr
   const label = groupParts(project).cabinets.find((c) => c.panels.includes(first))?.label
   return (
     <div className="props">
-      <p>
-        <strong>{label}</strong> – {t.cabinetBoards(carcass.length)}
-      </p>
+      <h2 className="props__title">
+        {label} <span className="muted">{t.cabinetBoards(carcass.length)}</span>
+      </h2>
       <CabinetName panel={first} project={project} />
       <CabinetSize panelId={first.id} project={project} />
       {drawers.length > 0 && (
@@ -295,37 +287,53 @@ function OpenToggle({ panel, kind }: { panel: Panel; kind: Drawer['kind'] }) {
   )
 }
 
-/** Drawer parts are generated: show their size and let the user edit the whole drawer stack. */
-function DrawerPartProperties({ panel, project }: { panel: Panel; project: Project }) {
-  const drawer = project.drawers.find((d) => d.id === panel.drawerId)
-  const part = cutPart(project, panel)
-  const t = useT().props
-  if (!drawer) return null
+/** Open or close every drawer / leaf of a unit (view only). */
+function UnitOpenToggle({ drawer, project }: { drawer: Drawer; project: Project }) {
+  const units = [...new Set(project.panels.filter((p) => p.drawerId === drawer.id).map((p) => unitOf(p.id)))].filter(
+    (u): u is string => !!u,
+  )
+  const open = useUiStore((s) => units.some((u) => s.opened.includes(u)))
+  const { common, props: t } = useT()
+  return (
+    <button onClick={() => useUiStore.getState().toggleOpen(units)} data-tip={t.keyO}>
+      {open ? common.close : drawer.kind === 'doors' ? t.openLeaf : t.pullOut}
+    </button>
+  )
+}
+
+/** Drawer stack or doors: a generated part (its cut size), or the whole unit picked at once. */
+function UnitProperties({ drawer, panel, project }: { drawer: Drawer; panel?: Panel; project: Project }) {
+  const { toolbar, props: t } = useT()
+  const part = panel && cutPart(project, panel)
+  const count = project.panels.filter((p) => p.drawerId === drawer.id).length
   return (
     <div className="props">
-      <p>
-        <strong>{panel.name}</strong>
-      </p>
-      <div className="finished">
-        <div>
-          <span className="finished__label">{t.cutSize}</span>
-          <strong>
-            {fmt(part.cutLength)} × {fmt(part.cutWidth)} × {fmt(part.thickness)}
-          </strong>
+      <h2 className="props__title">
+        {panel ? panel.name : drawer.name}
+        {!panel && <span className="muted">{toolbar.selectedBoards(count)}</span>}
+      </h2>
+      {part && (
+        <div className="finished">
+          <div>
+            <span className="finished__label">{t.cutSize}</span>
+            <strong>
+              {fmt(part.cutLength)} × {fmt(part.cutWidth)} × {fmt(part.thickness)}
+            </strong>
+          </div>
+          <div>
+            <span className="finished__label">{t.finishedSize}</span>
+            <strong>
+              {fmt(part.length)} × {fmt(part.width)}
+            </strong>
+          </div>
         </div>
-        <div>
-          <span className="finished__label">{t.finishedSize}</span>
-          <strong>
-            {fmt(part.length)} × {fmt(part.width)}
-          </strong>
-        </div>
-      </div>
-      <p className="hint">{t.partOf(drawer.kind === 'doors', drawer.name, drawer.count)}</p>
+      )}
+      {panel && <p className="hint">{t.partOf(drawer.kind === 'doors', drawer.name, drawer.count)}</p>}
       <div className="row">
-        <OpenToggle panel={panel} kind={drawer.kind} />
         <button className="primary" onClick={() => useUiStore.getState().editDrawer(drawer)}>
           {drawer.kind === 'doors' ? t.editDoors : t.editDrawers}
         </button>
+        {panel ? <OpenToggle panel={panel} kind={drawer.kind} /> : <UnitOpenToggle drawer={drawer} project={project} />}
         <button
           className="danger"
           onClick={() => {
@@ -336,6 +344,214 @@ function DrawerPartProperties({ panel, project }: { panel: Panel; project: Proje
           {drawer.kind === 'doors' ? t.deleteDoors : t.deleteDrawers}
         </button>
       </div>
+    </div>
+  )
+}
+
+/** Value shared by all the panels, or MIXED when they differ. */
+function shared<T>(panels: Panel[], get: (p: Panel) => T): T | typeof MIXED {
+  const first = get(panels[0])
+  return panels.every((p) => get(p) === first) ? first : MIXED
+}
+
+/**
+ * Edge banding drawn as the board's face: banded edges in ABS orange, the band of each edge
+ * chosen next to it. Edits all the given panels at once (they share their faces).
+ */
+function EdgesEditor({ panels, project }: { panels: Panel[]; project: Project }) {
+  const { common, props: t } = useT()
+  const ids = panels.map((p) => p.id)
+  const [a1, a2] = faceAxes(panels[0])
+  // Vertical in the drawing: height when the face has it, else depth with the back at the top.
+  const v = a1 === 'y' || a2 === 'y' ? 'y' : 'z'
+  const h = a1 === v ? a2 : a1
+  const faces = {
+    top: (v === 'y' ? 'y+' : 'z-') as Face,
+    bottom: (v === 'y' ? 'y-' : 'z+') as Face,
+    left: `${h}-` as Face,
+    right: `${h}+` as Face,
+  }
+  const value = (f: Face) => shared(panels, (p) => p.edges[f] ?? '')
+  const banded = (f: Face) => value(f) !== ''
+
+  // The face to scale, at most 52 units across.
+  const size = panels.length === 1 ? panels[0].size : { x: 1, y: 1, z: 1 }
+  const scale = 52 / Math.max(size[h], size[v])
+  const w = Math.max(12, size[h] * scale)
+  const ht = Math.max(12, size[v] * scale)
+  const x0 = 32 - w / 2
+  const y0 = 32 - ht / 2
+  const edgeLine = (f: Face, x1: number, y1: number, x2: number, y2: number) => (
+    <line className={banded(f) ? 'edges__edge edges__edge--banded' : 'edges__edge'} x1={x1} y1={y1} x2={x2} y2={y2} />
+  )
+
+  return (
+    <div className="edges">
+      {(Object.keys(faces) as (keyof typeof faces)[]).map((side) => {
+        const f = faces[side]
+        const current = value(f)
+        return (
+          <label key={side} className={`field edges__${side}`}>
+            <span>{t.face[f]}</span>
+            <select
+              value={current}
+              onChange={(e) =>
+                useProjectStore.getState().updatePanels(ids, (p) => {
+                  if (e.target.value) p.edges[f] = e.target.value
+                  else delete p.edges[f]
+                })
+              }
+            >
+              {current === MIXED && (
+                <option value={MIXED} disabled>
+                  {t.mixed}
+                </option>
+              )}
+              <option value="">{common.noBand}</option>
+              {project.bands.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )
+      })}
+      <div className="edges__board" aria-hidden>
+        <svg viewBox="0 0 64 64" width="64" height="64">
+          <rect className="edges__face" x={x0} y={y0} width={w} height={ht} />
+          {edgeLine(faces.top, x0, y0, x0 + w, y0)}
+          {edgeLine(faces.bottom, x0, y0 + ht, x0 + w, y0 + ht)}
+          {edgeLine(faces.left, x0, y0, x0, y0 + ht)}
+          {edgeLine(faces.right, x0 + w, y0, x0 + w, y0 + ht)}
+        </svg>
+      </div>
+    </div>
+  )
+}
+
+/** Several boards: what they share can be changed for all of them at once. */
+function MultiProperties({ panels, project, selection }: { panels: Panel[]; project: Project; selection: string[] }) {
+  const store = useProjectStore.getState()
+  const { common, toolbar, props: t } = useT()
+  const ids = panels.map((p) => p.id)
+  const material = shared(panels, (p) => p.materialId)
+  const sameFaces = panels.every((p) => p.thicknessAxis === panels[0].thicknessAxis)
+  const grained = panels.every((p) => materialOf(project, p).grain)
+  const grain = shared(panels, (p) => p.grainAxis)
+  return (
+    <div className="props">
+      <h2 className="props__title">{toolbar.selectedBoards(panels.length)}</h2>
+      <label className="field">
+        <span>{common.material}</span>
+        <select value={material} onChange={(e) => store.updatePanels(ids, (p) => (p.materialId = e.target.value))}>
+          {material === MIXED && (
+            <option value={MIXED} disabled>
+              {t.mixed}
+            </option>
+          )}
+          {project.materials.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {sameFaces && grained && (
+        <label className="field">
+          <span>{t.grain}</span>
+          <select value={grain} onChange={(e) => store.updatePanels(ids, (p) => (p.grainAxis = e.target.value as Axis))}>
+            {grain === MIXED && (
+              <option value={MIXED} disabled>
+                {t.mixed}
+              </option>
+            )}
+            {faceAxes(panels[0]).map((a) => (
+              <option key={a} value={a}>
+                {t.grainDir[a]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {sameFaces && (
+        <>
+          <h3>{t.edges}</h3>
+          <EdgesEditor panels={panels} project={project} />
+        </>
+      )}
+      <p className="hint">
+        <Rich text={t.selected(panels.length)} /> {t.multiHint}
+      </p>
+      {panels.length === 2 && <PairActions project={project} selection={selection} />}
+    </div>
+  )
+}
+
+/** Nothing selected: the project in numbers, the guide folded under it. */
+function ProjectSummary({ project }: { project: Project }) {
+  const { common, cutList, props: t } = useT()
+  const list = useMemo(() => buildCutList(project), [project])
+  const cabinets = useMemo(() => groupParts(project).cabinets.length, [project])
+  const n = (v: number) => v.toLocaleString(locale(), { maximumFractionDigits: 2 })
+  const empty = project.panels.length === 0
+  return (
+    <div className="props">
+      {empty ? (
+        <p className="hint">
+          <Rich text={t.summaryEmpty} />
+        </p>
+      ) : (
+        <>
+          <h2 className="props__title">{t.summary}</h2>
+          <dl className="summary-list">
+            <dt>{t.summaryCabinets}</dt>
+            <dd className="num">{cabinets}</dd>
+            <dt>{t.summaryBoards}</dt>
+            <dd className="num">{project.panels.length}</dd>
+          </dl>
+          <h3>{cutList.materialsHeading}</h3>
+          <dl className="summary-list">
+            {list.materialArea.map((m) => [
+              <dt key={`${m.material.id}n`} title={m.material.name}>
+                {m.material.name}
+              </dt>,
+              <dd key={`${m.material.id}v`} className="num">
+                {common.pcsCount(m.parts)} · {n(m.area)} m²
+              </dd>,
+            ])}
+          </dl>
+          {list.bandLength.length > 0 && (
+            <>
+              <h3>{cutList.bandsHeading}</h3>
+              <dl className="summary-list">
+                {list.bandLength.map((b) => [
+                  <dt key={`${b.band.id}n`}>
+                    <span className="band__dot" style={{ background: b.band.color }} />
+                    {b.band.name}
+                  </dt>,
+                  <dd key={`${b.band.id}v`} className="num">
+                    {n(b.metres)} {cutList.runningMetres}
+                  </dd>,
+                ])}
+              </dl>
+            </>
+          )}
+        </>
+      )}
+      <details className="help" open={empty}>
+        <summary>
+          <ChevronRight {...ic} size={14} />
+          {t.helpTitle}
+        </summary>
+        <ol>
+          {t.help.map((item) => (
+            <li key={item}>
+              <Rich text={item} />
+            </li>
+          ))}
+        </ol>
+      </details>
     </div>
   )
 }
@@ -383,39 +599,22 @@ export function PropertiesPanel() {
   const selected = project.panels.filter((p) => selection.includes(p.id))
   const t = useT().props
   const carcass = wholeCabinet(project, selection)
+  const unit = selectedUnit(project, selection)
+  const single = selected.length === 1 ? selected[0] : null
+  const singleUnit = single?.drawerId ? project.drawers.find((d) => d.id === single.drawerId) : undefined
 
   return (
-    <aside className="sidebar sidebar--right">
-      <h2>{t.heading}</h2>
-      {selected.length === 1 &&
-        (selected[0].drawerId ? (
-          <DrawerPartProperties panel={selected[0]} project={project} />
+    <aside className="sidebar sidebar--right" aria-label={t.heading}>
+      {single &&
+        (singleUnit ? (
+          <UnitProperties drawer={singleUnit} panel={single} project={project} />
         ) : (
-          <PanelProperties panel={selected[0]} project={project} />
+          <PanelProperties panel={single} project={project} />
         ))}
       {carcass && <CabinetProperties carcass={carcass} project={project} />}
-      {selected.length > 1 && !carcass && (
-        <div className="props">
-          <p>
-            <Rich text={t.selected(selected.length)} />
-          </p>
-          {selected.length === 2 && <PairActions project={project} selection={selection} />}
-        </div>
-      )}
-      {selected.length === 0 && (
-        <div className="props help">
-          <p>
-            <strong>{t.helpTitle}</strong>
-          </p>
-          <ol>
-            {t.help.map((item) => (
-              <li key={item}>
-                <Rich text={item} />
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
+      {unit && selected.length > 1 && <UnitProperties drawer={unit} project={project} />}
+      {selected.length > 1 && !carcass && !unit && <MultiProperties panels={selected} project={project} selection={selection} />}
+      {selected.length === 0 && <ProjectSummary project={project} />}
     </aside>
   )
 }

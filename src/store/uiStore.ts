@@ -35,7 +35,7 @@ interface UiState {
   /** Bumped to ask the camera to re-frame the model. */
   fitToken: number
   dialog: Dialog
-  toast: { text: string; kind: 'error' | 'info'; id: number } | null
+  toast: { text: string; kind: 'error' | 'warn' | 'info'; id: number } | null
   /** Live drag preview: panels being moved and the snapped offset. */
   drag: { ids: string[]; delta: Vec3 } | null
   /** Placing shelves/partitions/drawers by pointing into a cabinet. */
@@ -87,7 +87,7 @@ interface UiState {
   setView(view: ViewPreset): void
   fit(): void
   openDialog(d: Dialog): void
-  notify(text: string, kind?: 'error' | 'info'): void
+  notify(text: string, kind?: 'error' | 'warn' | 'info'): void
   setDrag(drag: UiState['drag']): void
   setPlacing(kind: UiState['placing']): void
   setMeasuring(on: boolean): void
