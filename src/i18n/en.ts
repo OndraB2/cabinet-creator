@@ -92,7 +92,7 @@ export const en: Messages = {
     materialInUse: 'The material is used on a board.',
     keepOneMaterial: 'At least one material has to stay.',
     cabinetTooSmall: 'The cabinet cannot be that small – a board would have no size left.',
-    notAProject: 'The file is not a Cabinet Creator project.',
+    notAProject: 'The file is not a Kerfmate project.',
     cannotRead: 'The file cannot be read.',
   },
 

@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { loadStored, saveStored } from '../storage'
 import { cs, type Messages } from './cs'
 import { en } from './en'
 
@@ -8,12 +9,12 @@ export type { Messages }
 export const LANGS: Lang[] = ['cs', 'en']
 const MESSAGES: Record<Lang, Messages> = { cs, en }
 const LOCALES: Record<Lang, string> = { cs: 'cs-CZ', en: 'en-GB' }
-const LANG_KEY = 'cabinet-creator:lang'
+const LANG_KEY = 'lang'
 
 /** The saved choice, else Czech for Czech and Slovak browsers and English for the rest. */
 function initialLang(): Lang {
   try {
-    const saved = localStorage.getItem(LANG_KEY)
+    const saved = loadStored(LANG_KEY)
     if (saved === 'cs' || saved === 'en') return saved
   } catch {
     // Storage blocked – fall back to the browser language.
@@ -40,7 +41,7 @@ export const locale = () => LOCALES[useLang.getState().lang]
 
 useLang.subscribe(({ lang }) => {
   try {
-    localStorage.setItem(LANG_KEY, lang)
+    saveStored(LANG_KEY, lang)
   } catch {
     // Storage blocked – the choice just isn't remembered.
   }

@@ -96,7 +96,7 @@ export const cs = {
     materialInUse: 'Materiál je použitý na některé desce.',
     keepOneMaterial: 'Musí zůstat aspoň jeden materiál.',
     cabinetTooSmall: 'Tak malá skříňka nejde – některá deska by neměla žádný rozměr.',
-    notAProject: 'Soubor není projekt Cabinet Creator.',
+    notAProject: 'Soubor není projekt Kerfmate.',
     cannotRead: 'Soubor nejde načíst.',
   },
 

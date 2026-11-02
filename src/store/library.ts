@@ -1,8 +1,9 @@
 import { create } from 'zustand'
+import { loadStored, saveStored } from '../storage'
 import { newId } from '../model/geometry'
 import { isCabinetTemplate, type CabinetTemplate } from '../model/cabinetFile'
 
-const LIBRARY_KEY = 'cabinet-creator:library'
+const LIBRARY_KEY = 'library'
 
 export interface LibraryItem {
   id: string
@@ -13,7 +14,7 @@ export interface LibraryItem {
 
 function loadLibrary(): LibraryItem[] {
   try {
-    const raw = localStorage.getItem(LIBRARY_KEY)
+    const raw = loadStored(LIBRARY_KEY)
     const items = raw ? JSON.parse(raw) : []
     return Array.isArray(items) ? items.filter((x) => isCabinetTemplate(x?.cabinet)) : []
   } catch {
@@ -37,7 +38,7 @@ export const useLibrary = create<LibraryState>()((set, get) => ({
 useLibrary.subscribe((s, prev) => {
   if (s.items === prev.items) return
   try {
-    localStorage.setItem(LIBRARY_KEY, JSON.stringify(s.items))
+    saveStored(LIBRARY_KEY, JSON.stringify(s.items))
   } catch {
     // Storage blocked or full – the library lasts until the page is closed.
   }

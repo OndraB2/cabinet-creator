@@ -1,4 +1,4 @@
-# Cabinet Creator
+# Kerfmate
 
 3D návrhář skříněk a nábytku z deskového materiálu s kusovníkem pro nářez.
 
@@ -10,7 +10,18 @@ pnpm build      # statická verze do dist/
 ```
 
 Funkce dodavatele Demos (kódy sortimentu, export objednávky) se vypnou řádkem `VITE_DEMOS=off`
-v souboru `.env.local` (git ho ignoruje); smazáním řádku se zase zapnou.
+v souboru `.env.local` (git ho ignoruje); smazáním řádku se zase zapnou. Vypnuté se ceník Demos
+do buildu vůbec nedostane.
+
+## Nasazení
+
+Web běží na Cloudflare Workers (statické soubory) napojených na GitHub: každý push do `master` se sám sestaví a nasadí,
+ostatní větve dostanou náhledovou adresu. Nastavení projektu v Cloudflare:
+
+- Build command `pnpm run build`, deploy command `npx wrangler deploy` (nahraje `dist` podle `wrangler.jsonc`)
+- Build variable `VITE_DEMOS=off` (veřejný web je bez funkcí Demos)
+
+Hlavičky pro cache jsou v `public/_headers`.
 
 ## Ovládání
 

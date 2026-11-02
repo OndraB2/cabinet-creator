@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { loadStored, saveStored } from '../storage'
 import { temporal } from 'zundo'
 import type { Axis, Drawer, EdgeBand, Joint, Material, Panel, Project, Room, Settings, Vec3 } from '../model/types'
 import {
@@ -22,7 +23,7 @@ import { resizeCabinet } from '../model/resize'
 import { pasteInside, type ClipItem } from '../model/place'
 import { AXES, clonePanel, rotatePanel, vec } from '../model/geometry'
 
-const STORAGE_KEY = 'cabinet-creator:project'
+const STORAGE_KEY = 'project'
 
 export type NewPanelKind = 'side' | 'horizontal' | 'back'
 
@@ -94,7 +95,7 @@ export function normalizeProject(raw: Partial<Project>): Project {
 
 function loadSaved(): Project {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = loadStored(STORAGE_KEY)
     if (raw) return normalizeProject(JSON.parse(raw))
   } catch {
     // Storage unavailable or corrupt – start fresh.
@@ -349,7 +350,7 @@ useProjectStore.subscribe((s) => {
   clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(s.project))
+      saveStored(STORAGE_KEY, JSON.stringify(s.project))
     } catch {
       // Storage full or blocked – the project can still be saved to a file.
     }

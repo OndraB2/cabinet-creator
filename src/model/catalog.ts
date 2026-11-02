@@ -13,9 +13,12 @@ export interface CatalogItem {
 
 let demos: Promise<CatalogItem[]> | null = null
 
-/** The Demos catalog, loaded on first use (it is about 1 MB). */
+/**
+ * The Demos catalog, loaded on first use (it is about 1 MB). With Demos off it is empty and left out of
+ * the build – the env check is inline, as the bundler still emits the chunk when the branch hangs on `DEMOS`.
+ */
 export function loadDemosCatalog(): Promise<CatalogItem[]> {
-  demos ??= import('../data/demos-catalog.json').then((m) => m.default as CatalogItem[])
+  demos ??= import.meta.env.VITE_DEMOS !== 'off' ? import('../data/demos-catalog.json').then((m) => m.default as CatalogItem[]) : Promise.resolve([])
   return demos
 }
 

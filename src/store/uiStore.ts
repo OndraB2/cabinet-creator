@@ -1,13 +1,14 @@
 import { create } from 'zustand'
+import { loadStored, saveStored } from '../storage'
 import type { Axis, Drawer, Panel, Vec3 } from '../model/types'
 import type { ClipItem, InsideKind, PlacePlan, PlacePrefs } from '../model/place'
 import type { Refs } from '../model/drawers'
 
-const HIDDEN_KEY = 'cabinet-creator:hidden'
+const HIDDEN_KEY = 'hidden'
 
 function loadHidden(): string[] {
   try {
-    const raw = localStorage.getItem(HIDDEN_KEY)
+    const raw = loadStored(HIDDEN_KEY)
     const ids = raw ? JSON.parse(raw) : []
     return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : []
   } catch {
@@ -203,7 +204,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
 useUiStore.subscribe((s, prev) => {
   if (s.hidden === prev.hidden) return
   try {
-    localStorage.setItem(HIDDEN_KEY, JSON.stringify(s.hidden))
+    saveStored(HIDDEN_KEY, JSON.stringify(s.hidden))
   } catch {
     // Storage blocked – visibility just isn't remembered.
   }

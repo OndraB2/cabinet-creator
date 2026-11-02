@@ -6,7 +6,9 @@ import { nextOrigin } from './templates'
 import { solve } from './joints'
 import { tr } from '../i18n'
 
-export const CABINET_KIND = 'cabinet-creator/cabinet'
+export const CABINET_KIND = 'kerfmate/cabinet'
+/** Cabinets saved while the app was called Cabinet Creator. */
+const LEGACY_CABINET_KIND = 'cabinet-creator/cabinet'
 
 /**
  * One cabinet on its own, to keep in the library or a file and insert into any project: its
@@ -64,7 +66,7 @@ export function extractCabinet(input: Project, panelId: string, name?: string): 
 /** Whether parsed JSON is a cabinet template (from a file). */
 export function isCabinetTemplate(data: unknown): data is CabinetTemplate {
   const t = data as CabinetTemplate | null
-  return !!t && t.kind === CABINET_KIND && Array.isArray(t.panels) && Array.isArray(t.joints) && Array.isArray(t.materials)
+  return !!t && (t.kind === CABINET_KIND || (t.kind as string) === LEGACY_CABINET_KIND) && Array.isArray(t.panels) && Array.isArray(t.joints) && Array.isArray(t.materials)
 }
 
 /**

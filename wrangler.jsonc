@@ -1,0 +1,9 @@
+// Cloudflare Workers, static assets only: `pnpm build` makes dist/, `wrangler deploy` uploads it.
+{
+  // must match the project name in the Cloudflare dashboard
+  "name": "kerf-mate",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
