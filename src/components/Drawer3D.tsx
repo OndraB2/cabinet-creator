@@ -1,19 +1,17 @@
-import { useEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { useMemo, useRef, type CSSProperties } from 'react'
 import * as THREE from 'three'
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Edges, Line, OrbitControls, PerspectiveCamera } from '@react-three/drei'
-import type { Panel, Vec3 } from '../model/types'
+import { Canvas } from '@react-three/fiber'
+import { Edges, OrbitControls, PerspectiveCamera } from '@react-three/drei'
+import type { Panel } from '../model/types'
 import { fmt, materialOf, pcenter, pmax, pmin } from '../model/geometry'
 import { DIM_COLOR, PART_KEY, type DrawerSection, type SectionKey, type SectionRole } from '../model/drawerSection'
 import { useProjectStore } from '../store/projectStore'
 import { PanelMesh } from './PanelMesh'
-import { tuple } from './pointPick'
+import { Dimension, LabelPositions } from './Dims3D'
+import { add, labelAt, v, type Dim3 as Dim3Of } from './dimPlacement'
 
 /** How far dimension lines stand off the drawer (mm). */
 const OFF = 60
-
-const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z })
-const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z })
 
 /** Part role from a generated drawer part id ("…_0_sideL" → side). */
 function roleOf(p: Panel): SectionRole {
@@ -21,14 +19,7 @@ function roleOf(p: Panel): SectionRole {
   return role === 'sideL' || role === 'sideR' ? 'side' : (role as SectionRole)
 }
 
-interface Dim3 {
-  key: SectionKey
-  /** The measured points and where the dimension line stands off from them. */
-  a: Vec3
-  b: Vec3
-  off: Vec3
-  value: number
-}
+type Dim3 = Dim3Of<SectionKey>
 
 /** Where each dimension of the section goes around the drawer in 3D. */
 function placeDims(section: DrawerSection): Dim3[] {
@@ -54,74 +45,6 @@ function placeDims(section: DrawerSection): Dim3[] {
     }
     return { key: dm.key, value, ...place[dm.key]!() }
   })
-}
-
-/** Beside the middle of the dimension line, further out: the number must not cover a short line. */
-function labelAt(dim: Dim3): THREE.Vector3 {
-  const a = add(dim.a, dim.off)
-  const b = add(dim.b, dim.off)
-  const out = new THREE.Vector3(dim.off.x, dim.off.y, dim.off.z).normalize().multiplyScalar(30)
-  return new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2).add(out)
-}
-
-/**
- * Keeps the dimension numbers (plain elements over the canvas) on their lines as the view
- * turns. Moved directly, without re-rendering; drei's Html loses a label now and then.
- */
-function LabelPositions({
-  dims,
-  move,
-}: {
-  dims: Dim3[]
-  /** Puts a label at a point on the canvas, or hides it (behind the camera). */
-  move: (key: SectionKey, x: number, y: number, visible: boolean) => void
-}) {
-  const invalidate = useThree((s) => s.invalidate)
-  useEffect(() => invalidate(), [dims, invalidate])
-  useFrame(({ camera, size }) => {
-    for (const dim of dims) {
-      const p = labelAt(dim).project(camera)
-      move(dim.key, ((p.x + 1) / 2) * size.width, ((1 - p.y) / 2) * size.height, p.z < 1)
-    }
-  })
-  return null
-}
-
-/** A dot at a measured point or at an end of the dimension line. */
-function Dot({ at, color, size, opacity }: { at: Vec3; color: string; size: number; opacity: number }) {
-  return (
-    <mesh position={tuple(at)} renderOrder={11} raycast={() => null}>
-      <sphereGeometry args={[size, 12, 8]} />
-      <meshBasicMaterial color={color} depthTest={false} transparent opacity={opacity} />
-    </mesh>
-  )
-}
-
-/**
- * A dimension in its own colour: dots on the two measured points, lines from them out to the
- * dimension line. With another one lit it steps back.
- */
-function Dimension({ dim, focus }: { dim: Dim3; focus: SectionKey | null }) {
-  const a2 = add(dim.a, dim.off)
-  const b2 = add(dim.b, dim.off)
-  const color = DIM_COLOR[dim.key] ?? '#495057'
-  const lit = focus === dim.key
-  const opacity = focus && !lit ? 0.25 : 1
-  // always on top: the dimensions read through the carcass around the drawer
-  const over = { depthTest: false, renderOrder: 10, transparent: true, opacity }
-  return (
-    <>
-      <Line points={[tuple(dim.a), tuple(a2)]} color={color} lineWidth={lit ? 1.5 : 1} dashed dashSize={5} gapSize={3} {...over} />
-      <Line points={[tuple(dim.b), tuple(b2)]} color={color} lineWidth={lit ? 1.5 : 1} dashed dashSize={5} gapSize={3} {...over} />
-      <Line points={[tuple(a2), tuple(b2)]} color={color} lineWidth={lit ? 4 : 2.5} {...over} />
-      {[dim.a, dim.b].map((p, i) => (
-        <Dot key={`m${i}`} at={p} color={color} size={lit ? 5 : 3.5} opacity={opacity} />
-      ))}
-      {[a2, b2].map((p, i) => (
-        <Dot key={`e${i}`} at={p} color={color} size={lit ? 4 : 3} opacity={opacity} />
-      ))}
-    </>
-  )
 }
 
 /**
@@ -205,7 +128,7 @@ export function Drawer3D({
           )
         })}
         {dims.map((dim) => (
-          <Dimension key={dim.key} dim={dim} focus={focus} />
+          <Dimension key={dim.key} dim={dim} color={DIM_COLOR[dim.key] ?? '#495057'} focus={focus} />
         ))}
         <LabelPositions dims={dims} move={move} />
       </Canvas>

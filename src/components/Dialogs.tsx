@@ -25,6 +25,7 @@ import { CatalogCodeInput } from './CatalogCodeInput'
 import { DEMOS } from '../features'
 import { DrawerPreview } from './DrawerSection'
 import { CabinetPreview } from './CabinetPreview'
+import { CarcassPreview, type CarcassKey } from './Carcass3D'
 import { ColorInput } from './ColorInput'
 import { drawerSection, type SectionKey } from '../model/drawerSection'
 import { RUNNER_PRESETS, applyPreset, matchPreset } from '../model/runners'
@@ -174,6 +175,18 @@ function CarcassDialog({ onClose }: { onClose: () => void }) {
   }))
   const set = (change: Partial<CarcassOptions>) => setO({ ...o, ...change })
   const { common, carcass: t } = useT()
+  // a field and its dimension or parts in the preview light up together: the one pointed at,
+  // else the one being typed into
+  const [hovered, setHovered] = useState<CarcassKey | null>(null)
+  const [focused, setFocused] = useState<CarcassKey | null>(null)
+  const focus = hovered ?? focused
+  const link = (key: CarcassKey) => ({
+    className: focus === key ? 'field field--linked' : 'field',
+    onFocus: () => setFocused(key),
+    onBlur: () => setFocused(null),
+    onMouseEnter: () => setHovered(key),
+    onMouseLeave: () => setHovered(null),
+  })
 
   const submit = () => {
     if (handleResult(useProjectStore.getState().addCarcass(o))) {
@@ -184,95 +197,98 @@ function CarcassDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title={t.title} onClose={onClose}>
-      <div className="form">
-        <label className="field">
-          <span>{t.prefix}</span>
-          <input value={o.name} placeholder={t.prefixPlaceholder} onChange={(e) => set({ name: e.target.value })} />
-        </label>
-        <div className="form__row3">
+    <Modal title={t.title} onClose={onClose} className="modal--drawer">
+      <div className="drawer-layout">
+        <div className="form">
           <label className="field">
-            <span>{common.width}</span>
-            <NumInput value={o.width} min={50} onCommit={(width) => set({ width })} />
+            <span>{t.prefix}</span>
+            <input value={o.name} placeholder={t.prefixPlaceholder} onChange={(e) => set({ name: e.target.value })} />
           </label>
-          <label className="field">
-            <span>{common.height}</span>
-            <NumInput value={o.height} min={50} onCommit={(height) => set({ height })} />
-          </label>
-          <label className="field">
-            <span>{common.depth}</span>
-            <NumInput value={o.depth} min={50} onCommit={(depth) => set({ depth })} />
-          </label>
-        </div>
-        <p className="hint">{t.outerSize}</p>
-        <label className="field">
-          <span>{t.material}</span>
-          <MaterialSelect
-            value={o.materialId}
-            onChange={(materialId) => set({ materialId })}
-            materials={project.materials}
-          />
-        </label>
-        <div className="form__row2">
-          <label className="field">
-            <span>{t.bottom}</span>
-            <select value={o.bottom} onChange={(e) => set({ bottom: e.target.value as CarcassOptions['bottom'] })}>
-              <option value="between">{t.between}</option>
-              <option value="over">{t.bottomOver}</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>{t.top}</span>
-            <select value={o.top} onChange={(e) => set({ top: e.target.value as CarcassOptions['top'] })}>
-              <option value="between">{t.between}</option>
-              <option value="over">{t.topOver}</option>
-              <option value="none">{t.noTop}</option>
-            </select>
-          </label>
-        </div>
-        <div className="form__row2">
-          <label className="field">
-            <span>{t.back}</span>
-            <select value={o.back} onChange={(e) => set({ back: e.target.value as CarcassOptions['back'] })}>
-              <option value="overlay">{t.backOverlay}</option>
-              <option value="inset">{t.backInset}</option>
-              <option value="none">{t.noBack}</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>{t.backMaterial}</span>
+          <div className="form__row3">
+            <label {...link('width')}>
+              <span>{common.width}</span>
+              <NumInput value={o.width} min={50} onCommit={(width) => set({ width })} />
+            </label>
+            <label {...link('height')}>
+              <span>{common.height}</span>
+              <NumInput value={o.height} min={50} onCommit={(height) => set({ height })} />
+            </label>
+            <label {...link('depth')}>
+              <span>{common.depth}</span>
+              <NumInput value={o.depth} min={50} onCommit={(depth) => set({ depth })} />
+            </label>
+          </div>
+          <p className="hint">{t.outerSize}</p>
+          <label {...link('material')}>
+            <span>{t.material}</span>
             <MaterialSelect
-              value={o.backMaterialId}
-              onChange={(backMaterialId) => set({ backMaterialId })}
+              value={o.materialId}
+              onChange={(materialId) => set({ materialId })}
               materials={project.materials}
             />
           </label>
+          <div className="form__row2">
+            <label {...link('bottom')}>
+              <span>{t.bottom}</span>
+              <select value={o.bottom} onChange={(e) => set({ bottom: e.target.value as CarcassOptions['bottom'] })}>
+                <option value="between">{t.between}</option>
+                <option value="over">{t.bottomOver}</option>
+              </select>
+            </label>
+            <label {...link('top')}>
+              <span>{t.top}</span>
+              <select value={o.top} onChange={(e) => set({ top: e.target.value as CarcassOptions['top'] })}>
+                <option value="between">{t.between}</option>
+                <option value="over">{t.topOver}</option>
+                <option value="none">{t.noTop}</option>
+              </select>
+            </label>
+          </div>
+          <div className="form__row2">
+            <label {...link('back')}>
+              <span>{t.back}</span>
+              <select value={o.back} onChange={(e) => set({ back: e.target.value as CarcassOptions['back'] })}>
+                <option value="overlay">{t.backOverlay}</option>
+                <option value="inset">{t.backInset}</option>
+                <option value="none">{t.noBack}</option>
+              </select>
+            </label>
+            <label {...link('backMaterial')}>
+              <span>{t.backMaterial}</span>
+              <MaterialSelect
+                value={o.backMaterialId}
+                onChange={(backMaterialId) => set({ backMaterialId })}
+                materials={project.materials}
+              />
+            </label>
+          </div>
+          {o.back === 'overlay' && (
+            <label {...link('backInset')}>
+              <span>{t.backSmaller}</span>
+              <NumInput value={o.backInset} min={0} onCommit={(backInset) => set({ backInset })} />
+            </label>
+          )}
+          <div className="form__row2">
+            <label {...link('shelves')}>
+              <span>{t.shelves}</span>
+              <NumInput
+                value={o.shelves}
+                min={0}
+                suffix={common.pcs}
+                onCommit={(shelves) => set({ shelves: Math.floor(shelves) })}
+              />
+            </label>
+            <label {...link('shelfSetback')}>
+              <span>{t.shelfSetback}</span>
+              <NumInput value={o.shelfSetback} min={0} onCommit={(shelfSetback) => set({ shelfSetback })} />
+            </label>
+          </div>
+          <label {...link('frontBand')}>
+            <span>{t.frontBand}</span>
+            <BandSelect value={o.frontBandId} onChange={(frontBandId) => set({ frontBandId })} bands={project.bands} />
+          </label>
         </div>
-        {o.back === 'overlay' && (
-          <label className="field">
-            <span>{t.backSmaller}</span>
-            <NumInput value={o.backInset} min={0} onCommit={(backInset) => set({ backInset })} />
-          </label>
-        )}
-        <div className="form__row2">
-          <label className="field">
-            <span>{t.shelves}</span>
-            <NumInput
-              value={o.shelves}
-              min={0}
-              suffix={common.pcs}
-              onCommit={(shelves) => set({ shelves: Math.floor(shelves) })}
-            />
-          </label>
-          <label className="field">
-            <span>{t.shelfSetback}</span>
-            <NumInput value={o.shelfSetback} min={0} onCommit={(shelfSetback) => set({ shelfSetback })} />
-          </label>
-        </div>
-        <label className="field">
-          <span>{t.frontBand}</span>
-          <BandSelect value={o.frontBandId} onChange={(frontBandId) => set({ frontBandId })} bands={project.bands} />
-        </label>
+        <CarcassPreview options={o} focus={focus} onFocus={setHovered} />
       </div>
       <div className="modal__actions">
         <button onClick={onClose}>{common.cancel}</button>

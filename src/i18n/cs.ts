@@ -451,6 +451,12 @@ export const cs = {
     shelfSetback: 'Police zkrátit vpředu o',
     frontBand: 'Hrana na přední hrany',
     create: 'Vytvořit korpus',
+    preview: {
+      title: 'Náhled',
+      backInset: 'Záda menší o',
+      shelfSetback: 'Police zkrácené vpředu o',
+      hint: 'Tažením myší korpus otočíš, kolečkem přiblížíš. Najeď na pole, kótu nebo díl – zvýrazní se obojí.',
+    },
   },
 
   insert: {

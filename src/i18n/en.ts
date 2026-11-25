@@ -445,6 +445,12 @@ export const en: Messages = {
     shelfSetback: 'Set shelves back at the front by',
     frontBand: 'Edging on the front edges',
     create: 'Create carcass',
+    preview: {
+      title: 'Preview',
+      backInset: 'Back smaller by',
+      shelfSetback: 'Shelves set back by',
+      hint: 'Drag to turn the carcass, scroll to zoom. Point at a field, a dimension or a part – both light up.',
+    },
   },
 
   insert: {
