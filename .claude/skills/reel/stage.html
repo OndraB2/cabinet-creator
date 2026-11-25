@@ -1,0 +1,66 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #0e1014; }
+  body { font-family: 'Fira Sans', sans-serif; color: #fff; position: relative; }
+  #top { position: absolute; left: 0; right: 0; top: 0; height: 330px; display: flex; flex-direction: column;
+         align-items: center; justify-content: flex-end; padding: 0 56px 34px; box-sizing: border-box; text-align: center; }
+  #step { font-weight: 800; font-size: 30px; letter-spacing: .14em; text-transform: uppercase; color: #ffb547;
+          margin-bottom: 10px; min-height: 36px; }
+  #cap { font-weight: 900; font-size: 74px; line-height: 1.02; letter-spacing: -.01em; }
+  #cap em { font-style: normal; color: #ffb547; }
+  .pop { animation: pop .38s cubic-bezier(.2,1.4,.4,1) both; }
+  @keyframes pop { from { transform: scale(.82) translateY(14px); opacity: 0 } to { transform: none; opacity: 1 } }
+  #frame { position: absolute; left: 0; top: 330px; width: 1080px; height: 1350px; overflow: hidden; }
+  #app { width: 1080px; height: 1350px; border: 0; display: block; }
+  #timer { position: absolute; right: 28px; top: 356px; z-index: 5; display: flex; align-items: center; gap: 12px;
+           background: rgba(14,16,20,.92); border: 3px solid #ffb547; border-radius: 999px; padding: 10px 26px 10px 20px;
+           font-weight: 800; font-size: 46px; font-variant-numeric: tabular-nums; box-shadow: 0 10px 30px rgba(0,0,0,.35);
+           transition: transform .3s, background .3s; }
+  #timer .dot { width: 18px; height: 18px; border-radius: 50%; background: #ff4d4d; }
+  #timer.hidden { opacity: 0 }
+  #timer.run .dot { animation: blink 1s steps(2) infinite; }
+  #timer.done { background: #1f9d55; border-color: #fff; transform: scale(1.12); }
+  #timer.done .dot { background: #fff; }
+  @keyframes blink { 50% { opacity: .2 } }
+  #bottom { position: absolute; left: 0; right: 0; top: 1680px; bottom: 0; display: flex; align-items: flex-start;
+            justify-content: center; padding-top: 34px; font-weight: 700; font-size: 34px; color: #9aa3b2; letter-spacing: .02em; }
+  #bottom b { color: #fff; font-weight: 800; }
+  #end { position: absolute; inset: 0; z-index: 10; background: #0e1014; display: none; flex-direction: column;
+         align-items: center; justify-content: center; text-align: center; padding: 0 70px; box-sizing: border-box; }
+  #end.show { display: flex; }
+  #end .big { font-weight: 900; font-size: 110px; line-height: 1; }
+  #end .big em { font-style: normal; color: #ffb547; }
+  #end .t { margin-top: 36px; font-weight: 800; font-size: 64px; line-height: 1.1; }
+  #end .s { margin-top: 70px; font-weight: 700; font-size: 44px; color: #9aa3b2; }
+  #end .logo { width: 150px; height: 150px; border: 12px solid #ffb547; border-radius: 22px; margin-bottom: 60px; position: relative; box-sizing: border-box; }
+  #end .logo::after { content: ''; position: absolute; inset: 20px; border: 10px solid #fff; border-radius: 6px; }
+  #end > * { animation: pop .5s cubic-bezier(.2,1.4,.4,1) both; }
+  #end > *:nth-child(2) { animation-delay: .15s } #end > *:nth-child(3) { animation-delay: .3s } #end > *:nth-child(4) { animation-delay: .6s }
+</style>
+</head>
+<body>
+  <div id="top"><div id="step"></div><div id="cap"></div></div>
+  <div id="frame"><iframe id="app" src="/"></iframe></div>
+  <div id="timer" class="hidden"><span class="dot"></span><span id="tt">0:00.0</span></div>
+  <div id="bottom"><span><b>Kerfmate</b> &nbsp;·&nbsp; 3D cabinet design → cut list</span></div>
+  <div id="end"></div>
+<script>
+  const $ = (id) => document.getElementById(id)
+  window.caption = (step, html) => {
+    const s = $('step'), c = $('cap')
+    s.textContent = step || ''
+    c.innerHTML = html
+    for (const el of [s, c]) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop') }
+  }
+  let t0 = 0, raf = 0
+  const fmt = (ms) => { const s = ms / 1000; return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}.${Math.floor((s * 10) % 10)}` }
+  window.timerStart = () => { t0 = performance.now(); $('timer').className = 'run'
+    const tick = () => { $('tt').textContent = fmt(performance.now() - t0); raf = requestAnimationFrame(tick) }; tick() }
+  window.timerStop = () => { cancelAnimationFrame(raf); const ms = performance.now() - t0; $('tt').textContent = fmt(ms); $('timer').className = 'done'; return ms }
+  window.endCard = (html) => { $('end').innerHTML = html; $('end').className = 'show' }
+</script>
+</body>
+</html>

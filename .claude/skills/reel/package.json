@@ -1,0 +1,9 @@
+{
+  "name": "kerfmate-reel",
+  "private": true,
+  "type": "module",
+  "description": "Records Kerfmate reels (see SKILL.md)",
+  "dependencies": {
+    "playwright": "1.55.0"
+  }
+}
